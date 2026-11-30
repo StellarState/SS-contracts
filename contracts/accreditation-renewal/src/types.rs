@@ -14,5 +14,6 @@ pub enum DataKey {
     Operator,
     WalletList,
     Expiry(Address),
-    ReminderLog(Address),
+    /// Reminder history is scoped to a concrete expiry cycle.
+    ReminderLog(Address, u64),
 }

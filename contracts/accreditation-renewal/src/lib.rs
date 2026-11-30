@@ -1,5 +1,8 @@
 #![no_std]
 
+#[cfg(test)]
+mod test;
+
 mod errors;
 mod events;
 mod types;
@@ -100,7 +103,7 @@ impl AccreditationRenewalContract {
             {
                 if expiry_timestamp > now {
                     let days_remaining = (expiry_timestamp - now) / SECONDS_PER_DAY;
-                    let log_key = DataKey::ReminderLog(wallet.clone());
+                    let log_key = DataKey::ReminderLog(wallet.clone(), expiry_timestamp);
                     let mut log: Vec<ReminderRecord> = env
                         .storage()
                         .persistent()
@@ -140,7 +143,15 @@ impl AccreditationRenewalContract {
     }
 
     pub fn get_reminder_log(env: Env, wallet: Address) -> Vec<ReminderRecord> {
-        let log_key = DataKey::ReminderLog(wallet);
+        let expiry = match env
+            .storage()
+            .persistent()
+            .get::<DataKey, u64>(&DataKey::Expiry(wallet.clone()))
+        {
+            Some(expiry) => expiry,
+            None => return Vec::new(&env),
+        };
+        let log_key = DataKey::ReminderLog(wallet, expiry);
         env.storage()
             .persistent()
             .get(&log_key)
