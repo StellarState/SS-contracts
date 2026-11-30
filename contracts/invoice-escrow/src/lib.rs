@@ -1830,6 +1830,8 @@ impl InvoiceEscrow {
         per_investor_cap: Option<i128>,
         token: Address,
     ) -> Result<(), Error> {
+        let config = storage::get_config(env).ok_or(Error::NotInit)?;
+        ensure_not_paused(&config)?;
         if funding_target <= 0 {
             return Err(Error::InvalidAmount);
         }
@@ -1881,6 +1883,8 @@ impl InvoiceEscrow {
         additional_amount: i128,
     ) -> Result<(), Error> {
         investor.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        ensure_not_paused(&config)?;
         if additional_amount <= 0 {
             return Err(Error::InvalidAmount);
         }
@@ -2228,6 +2232,8 @@ impl InvoiceEscrow {
         }
 
         if let Some(mut invoice) = storage::get_invoice(&env, invoice_id.clone()) {
+            let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+            ensure_not_paused(&config)?;
             if invoice.status != InvoiceStatus::Open {
                 return Err(Error::InvalidInvoiceStatus);
             }
