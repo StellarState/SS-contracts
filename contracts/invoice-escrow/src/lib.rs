@@ -2502,10 +2502,15 @@ impl InvoiceEscrow {
             return Self::release_to_issuer(env, invoice_id);
         }
 
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        config.admin.require_auth();
         let mut record =
             storage::get_invoice_record(&env, &invoice_id).ok_or(Error::EscrowNotFound)?;
         if record.status != EscrowStatus::Created && record.status != EscrowStatus::Funded {
             return Err(Error::InvalidInvoiceStatus);
+        }
+        if record.total_raised < record.funding_target {
+            return Err(Error::FundingThresholdNotReached);
         }
         record.status = EscrowStatus::Funded;
         storage::set_invoice_record(&env, &invoice_id, &record);
