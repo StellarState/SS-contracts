@@ -2394,6 +2394,9 @@ impl InvoiceEscrow {
             .total_raised
             .checked_sub(amount)
             .ok_or(Error::Overflow)?;
+        // A partial refund can move an invoice back below its minimum. Keep
+        // the cached threshold flag synchronized with the raised amount.
+        invoice.threshold_reached = new_total_raised >= invoice.min_funding_threshold;
         // Transfer back to caller
         let token_client = token::Client::new(&env, &invoice.token);
         collateral::transfer(&env, &token_client, &investor, &amount)?;

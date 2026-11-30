@@ -113,6 +113,25 @@ fn test_create_invoice_stores_thresholds() {
 }
 
 #[test]
+fn test_partial_refund_clears_threshold_when_raised_falls_below_minimum() {
+    let env = Env::default();
+    let f = setup(&env);
+    let id = invoice_id(&env, 100);
+    let investor = Address::generate(&env);
+    mint(&env, &f.token, &investor, 1_000);
+    f.client.create_invoice(
+        &id, &f.seller, &1_000, &500, &1_500, &1000, &0, &None, &f.token,
+    );
+    f.client.invest(&id, &investor, &600);
+    assert!(f.client.get_invoice(&id).threshold_reached);
+
+    f.client.partial_refund(&investor, &id, &200);
+    let invoice = f.client.get_invoice(&id);
+    assert_eq!(invoice.total_raised, 400);
+    assert!(!invoice.threshold_reached);
+}
+
+#[test]
 fn test_invest_rejects_above_max_and_accepts_partial_up_to_capacity() {
     let env = Env::default();
     let f = setup(&env);
