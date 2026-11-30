@@ -1997,6 +1997,13 @@ impl InvoiceEscrow {
         if invoice.status != InvoiceStatus::Open {
             return Err(Error::InvalidInvoiceStatus);
         }
+        // Funding windows apply equally to the initial investment and every
+        // subsequent top-up. Use an inclusive final ledger: contributions at
+        // the deadline are accepted, while later ledgers are rejected before
+        // any token transfer or position mutation.
+        if env.ledger().sequence() > invoice.deadline_ledger {
+            return Err(Error::FundingDeadlineNotPassed);
+        }
         let current = storage::get_investor_position(&env, &invoice_id, &investor);
         if current == 0 {
             return Err(Error::NoPositionFound);
@@ -2335,6 +2342,11 @@ impl InvoiceEscrow {
         if let Some(mut invoice) = storage::get_invoice(&env, invoice_id.clone()) {
             if invoice.status != InvoiceStatus::Open {
                 return Err(Error::InvalidInvoiceStatus);
+            }
+            // Registered invoices and position invoices share the same
+            // deadline semantics; do this before balance or token changes.
+            if env.ledger().sequence() > invoice.deadline_ledger {
+                return Err(Error::FundingDeadlineNotPassed);
             }
             if amount < invoice.min_investment {
                 return Err(Error::BelowMinimumInvestment);
