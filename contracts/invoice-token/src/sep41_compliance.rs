@@ -9,6 +9,7 @@
 use super::{InvoiceToken, InvoiceTokenClient};
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{Address, Env, String as SorobanString, Symbol};
+use soroban_sdk::{Address, Env, String as SorobanString, Symbol, TryFromVal};
 
 // ── Setup helpers ─────────────────────────────────────────────────────────────
 
@@ -253,6 +254,11 @@ fn transfer_from_with_expired_allowance_is_rejected() {
     env.ledger().with_mut(|li| {
         li.sequence_number = 101;
     });
+    env.ledger().set_sequence_number(100);
+    client.approve(&admin, &spender, &500, &100);
+
+    // Advance ledger past expiration
+    env.ledger().set_sequence_number(101);
 
     let result = client.try_transfer_from(&spender, &admin, &recipient, &100);
     assert!(
@@ -352,6 +358,7 @@ fn transfer_rejected_when_paused() {
 
     env.mock_all_auths();
     client.mint(&admin, &1000, &admin);
+    client.mint(&admin, &1000, &minter);
     client.set_paused(&true);
 
     let recipient = Address::generate(&env);

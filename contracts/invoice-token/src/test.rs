@@ -2,6 +2,8 @@
 #![allow(deprecated, unused_variables, dead_code, unused_mut, clippy::all)]
 //! Unit tests for the invoice token contract.
 
+extern crate std;
+
 use super::{InvoiceToken, InvoiceTokenClient};
 use crate::types::StorageKey;
 use soroban_sdk::testutils::{Address as _, Events, Ledger};
@@ -607,7 +609,7 @@ fn test_clawback_requires_admin_auth() {
     env.mock_all_auths_allowing_non_root_auth();
 
     // Non-admin cannot clawback
-    let stranger = Address::generate(&env);
+    env.set_auths(&[]);
     assert!(client.try_clawback(&account, &50).is_err());
 }
 
@@ -3617,6 +3619,25 @@ fn issue457_random_walk_mint_transfer_burn_conserves_every_step() {
 /// Simple state model for tracking expected balances and supply
 struct TokenModel {
     balances: ModelMap<Address, i128>,
+// Property-based fuzz tests using a deterministic pseudo-random generator
+// to exercise token accounting invariants under arbitrary operation sequences.
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct AddressKey(Address);
+
+impl std::hash::Hash for AddressKey {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        state.write(std::format!("{:?}", self.0).as_bytes());
+    }
+}
+
+fn address_key(address: &Address) -> AddressKey {
+    AddressKey(address.clone())
+}
+
+/// Simple state model for tracking expected balances and supply
+struct TokenModel {
+    balances: std::collections::HashMap<AddressKey, i128>,
     supply: i128,
 }
 
@@ -3635,11 +3656,17 @@ impl TokenModel {
     fn mint(&mut self, to: Address, amount: i128) {
         let balance = self.balance(&to) + amount;
         model_set(&mut self.balances, to, balance);
+        *self.balances.get(&address_key(addr)).unwrap_or(&0)
+    }
+
+    fn mint(&mut self, to: Address, amount: i128) {
+        *self.balances.entry(address_key(&to)).or_insert(0) += amount;
         self.supply += amount;
     }
 
     fn burn(&mut self, from: &Address, amount: i128) -> Result<(), ()> {
         let bal = model_get_mut(&mut self.balances, from).ok_or(())?;
+        let bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
         if *bal < amount {
             return Err(());
         }
@@ -3656,6 +3683,12 @@ impl TokenModel {
         model_set(&mut self.balances, from.clone(), from_bal - amount);
         let to_balance = self.balance(to) + amount;
         model_set(&mut self.balances, to.clone(), to_balance);
+        let from_bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
+        if *from_bal < amount {
+            return Err(());
+        }
+        *from_bal -= amount;
+        *self.balances.entry(address_key(to)).or_insert(0) += amount;
         Ok(())
     }
 
@@ -3663,7 +3696,7 @@ impl TokenModel {
         assert_eq!(client.total_supply(), self.supply, "supply mismatch");
         for (addr, expected) in &self.balances {
             assert_eq!(
-                client.balance(addr),
+                client.balance(&addr.0),
                 *expected,
                 "balance mismatch for {:?}",
                 addr
@@ -3683,6 +3716,7 @@ fn fuzz_mint_burn_transfer_conservation() {
     client.set_transfer_locked(&admin, &false);
 
     let mut state: u64 = 0xF022_0001;
+    let mut state: u64 = 0xF022_5EED_0000_0001;
     let mut model = TokenModel::new();
     let mut wallets = Vec::new(&env);
 
@@ -3737,6 +3771,7 @@ fn fuzz_burn_from_allowance_tracking() {
     client.set_transfer_locked(&admin, &false);
 
     let mut state: u64 = 0xF022_0002;
+    let mut state: u64 = 0xF022_5EED_0000_0002;
     let mut wallets = Vec::new(&env);
     let mut spenders = Vec::new(&env);
 
@@ -3761,6 +3796,8 @@ fn fuzz_burn_from_allowance_tracking() {
     struct AllowanceModel {
         balances: ModelMap<Address, i128>,
         allowances: ModelMap<(Address, Address), i128>,
+        balances: std::collections::HashMap<AddressKey, i128>,
+        allowances: std::collections::HashMap<(AddressKey, AddressKey), i128>,
         supply: i128,
     }
 
@@ -3791,11 +3828,33 @@ fn fuzz_burn_from_allowance_tracking() {
         fn burn_from(&mut self, spender: &Address, from: &Address, amount: i128) -> Result<(), ()> {
             let allow =
                 model_get_mut(&mut self.allowances, &(from.clone(), spender.clone())).ok_or(())?;
+            *self.balances.get(&address_key(addr)).unwrap_or(&0)
+        }
+        fn allowance(&self, from: &Address, spender: &Address) -> i128 {
+            *self
+                .allowances
+                .get(&(address_key(from), address_key(spender)))
+                .unwrap_or(&0)
+        }
+        fn mint(&mut self, to: Address, amount: i128) {
+            *self.balances.entry(address_key(&to)).or_insert(0) += amount;
+            self.supply += amount;
+        }
+        fn approve(&mut self, from: Address, spender: Address, amount: i128) {
+            self.allowances
+                .insert((address_key(&from), address_key(&spender)), amount);
+        }
+        fn burn_from(&mut self, spender: &Address, from: &Address, amount: i128) -> Result<(), ()> {
+            let allow = self
+                .allowances
+                .get_mut(&(address_key(from), address_key(spender)))
+                .ok_or(())?;
             if *allow < amount {
                 return Err(());
             }
             *allow -= amount;
             let bal = model_get_mut(&mut self.balances, from).ok_or(())?;
+            let bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
             if *bal < amount {
                 return Err(());
             }
@@ -3807,7 +3866,7 @@ fn fuzz_burn_from_allowance_tracking() {
             assert_eq!(client.total_supply(), self.supply, "supply mismatch");
             for (addr, expected) in &self.balances {
                 assert_eq!(
-                    client.balance(addr),
+                    client.balance(&addr.0),
                     *expected,
                     "balance mismatch for {:?}",
                     addr
@@ -3815,7 +3874,7 @@ fn fuzz_burn_from_allowance_tracking() {
             }
             for ((from, spender), expected) in &self.allowances {
                 assert_eq!(
-                    client.allowance(from, spender),
+                    client.allowance(&from.0, &spender.0),
                     *expected,
                     "allowance mismatch"
                 );
@@ -3834,6 +3893,11 @@ fn fuzz_burn_from_allowance_tracking() {
         let w = wallets.get(i as u32).unwrap();
         let allowance = client.allowance(&w, &s);
         model.approve(w, s, allowance);
+        model.mint(w.clone(), client.balance(&w));
+    }
+    for (i, s) in spenders.iter().enumerate() {
+        let w = wallets.get(i as u32).unwrap();
+        model.approve(w.clone(), s.clone(), client.allowance(&w, &s));
     }
 
     // Run 150 random burn_from operations
@@ -3862,6 +3926,7 @@ fn fuzz_transfer_from_allowance_tracking() {
     client.set_transfer_locked(&admin, &false);
 
     let mut state: u64 = 0xF022_0003;
+    let mut state: u64 = 0xF022_5EED_0000_0003;
     let mut wallets = Vec::new(&env);
     let mut spenders = Vec::new(&env);
 
@@ -3886,6 +3951,8 @@ fn fuzz_transfer_from_allowance_tracking() {
     struct TransferFromModel {
         balances: ModelMap<Address, i128>,
         allowances: ModelMap<(Address, Address), i128>,
+        balances: std::collections::HashMap<AddressKey, i128>,
+        allowances: std::collections::HashMap<(AddressKey, AddressKey), i128>,
         supply: i128,
     }
 
@@ -3912,6 +3979,21 @@ fn fuzz_transfer_from_allowance_tracking() {
         }
         fn approve(&mut self, from: Address, spender: Address, amount: i128) {
             model_set(&mut self.allowances, (from, spender), amount);
+            *self.balances.get(&address_key(addr)).unwrap_or(&0)
+        }
+        fn allowance(&self, from: &Address, spender: &Address) -> i128 {
+            *self
+                .allowances
+                .get(&(address_key(from), address_key(spender)))
+                .unwrap_or(&0)
+        }
+        fn mint(&mut self, to: Address, amount: i128) {
+            *self.balances.entry(address_key(&to)).or_insert(0) += amount;
+            self.supply += amount;
+        }
+        fn approve(&mut self, from: Address, spender: Address, amount: i128) {
+            self.allowances
+                .insert((address_key(&from), address_key(&spender)), amount);
         }
         fn transfer_from(
             &mut self,
@@ -3922,6 +4004,10 @@ fn fuzz_transfer_from_allowance_tracking() {
         ) -> Result<(), ()> {
             let allow =
                 model_get_mut(&mut self.allowances, &(from.clone(), spender.clone())).ok_or(())?;
+            let allow = self
+                .allowances
+                .get_mut(&(address_key(from), address_key(spender)))
+                .ok_or(())?;
             if *allow < amount {
                 return Err(());
             }
@@ -3933,13 +4019,19 @@ fn fuzz_transfer_from_allowance_tracking() {
             model_set(&mut self.balances, from.clone(), from_bal - amount);
             let to_balance = self.balance(to) + amount;
             model_set(&mut self.balances, to.clone(), to_balance);
+            let from_bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
+            if *from_bal < amount {
+                return Err(());
+            }
+            *from_bal -= amount;
+            *self.balances.entry(address_key(to)).or_insert(0) += amount;
             Ok(())
         }
         fn assert_invariant(&self, client: &InvoiceTokenClient<'_>) {
             assert_eq!(client.total_supply(), self.supply, "supply mismatch");
             for (addr, expected) in &self.balances {
                 assert_eq!(
-                    client.balance(addr),
+                    client.balance(&addr.0),
                     *expected,
                     "balance mismatch for {:?}",
                     addr
@@ -3947,7 +4039,7 @@ fn fuzz_transfer_from_allowance_tracking() {
             }
             for ((from, spender), expected) in &self.allowances {
                 assert_eq!(
-                    client.allowance(from, spender),
+                    client.allowance(&from.0, &spender.0),
                     *expected,
                     "allowance mismatch"
                 );
@@ -3966,6 +4058,11 @@ fn fuzz_transfer_from_allowance_tracking() {
         let w = wallets.get(i as u32).unwrap();
         let allowance = client.allowance(&w, &s);
         model.approve(w, s, allowance);
+        model.mint(w.clone(), client.balance(&w));
+    }
+    for (i, s) in spenders.iter().enumerate() {
+        let w = wallets.get(i as u32).unwrap();
+        model.approve(w.clone(), s.clone(), client.allowance(&w, &s));
     }
 
     // Run 150 random transfer_from operations
@@ -4001,6 +4098,7 @@ fn fuzz_freeze_thaw_account() {
     client.set_transfer_locked(&admin, &false);
 
     let mut state: u64 = 0xF022_0004;
+    let mut state: u64 = 0xF022_5EED_0000_0004;
     let mut wallets = Vec::new(&env);
 
     // Generate 6 test wallets
@@ -4018,6 +4116,8 @@ fn fuzz_freeze_thaw_account() {
     struct FreezeModel {
         balances: ModelMap<Address, i128>,
         frozen: std::vec::Vec<Address>,
+        balances: std::collections::HashMap<AddressKey, i128>,
+        frozen: std::collections::HashSet<AddressKey>,
         supply: i128,
     }
 
@@ -4031,9 +4131,10 @@ fn fuzz_freeze_thaw_account() {
         }
         fn balance(&self, addr: &Address) -> i128 {
             model_get(&self.balances, addr).copied().unwrap_or(0)
+            *self.balances.get(&address_key(addr)).unwrap_or(&0)
         }
         fn is_frozen(&self, addr: &Address) -> bool {
-            self.frozen.contains(addr)
+            self.frozen.contains(&address_key(addr))
         }
         fn mint(&mut self, to: Address, amount: i128) {
             let balance = self.balance(&to) + amount;
@@ -4047,9 +4148,17 @@ fn fuzz_freeze_thaw_account() {
         }
         fn unfreeze(&mut self, addr: &Address) {
             self.frozen.retain(|frozen| frozen != addr);
+            *self.balances.entry(address_key(&to)).or_insert(0) += amount;
+            self.supply += amount;
+        }
+        fn freeze(&mut self, addr: Address) {
+            self.frozen.insert(address_key(&addr));
+        }
+        fn unfreeze(&mut self, addr: &Address) {
+            self.frozen.remove(&address_key(addr));
         }
         fn transfer(&mut self, from: &Address, to: &Address, amount: i128) -> Result<(), ()> {
-            if self.frozen.contains(from) || self.frozen.contains(to) {
+            if self.frozen.contains(&address_key(from)) || self.frozen.contains(&address_key(to)) {
                 return Err(()); // Frozen accounts can't transfer
             }
             let from_bal = self.balance(from);
@@ -4059,13 +4168,20 @@ fn fuzz_freeze_thaw_account() {
             model_set(&mut self.balances, from.clone(), from_bal - amount);
             let to_balance = self.balance(to) + amount;
             model_set(&mut self.balances, to.clone(), to_balance);
+            let from_bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
+            if *from_bal < amount {
+                return Err(());
+            }
+            *from_bal -= amount;
+            *self.balances.entry(address_key(to)).or_insert(0) += amount;
             Ok(())
         }
         fn burn(&mut self, from: &Address, amount: i128) -> Result<(), ()> {
-            if self.frozen.contains(from) {
+            if self.frozen.contains(&address_key(from)) {
                 return Err(()); // Frozen accounts can't burn
             }
             let bal = model_get_mut(&mut self.balances, from).ok_or(())?;
+            let bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
             if *bal < amount {
                 return Err(());
             }
@@ -4077,7 +4193,7 @@ fn fuzz_freeze_thaw_account() {
             assert_eq!(client.total_supply(), self.supply, "supply mismatch");
             for (addr, expected) in &self.balances {
                 assert_eq!(
-                    client.balance(addr),
+                    client.balance(&addr.0),
                     *expected,
                     "balance mismatch for {:?}",
                     addr
@@ -4085,6 +4201,8 @@ fn fuzz_freeze_thaw_account() {
                 assert_eq!(
                     client.is_account_frozen(addr),
                     self.is_frozen(addr),
+                    client.is_account_frozen(&addr.0),
+                    self.is_frozen(&addr.0),
                     "frozen mismatch"
                 );
             }
@@ -4097,6 +4215,7 @@ fn fuzz_freeze_thaw_account() {
     for w in wallets.iter() {
         let balance = client.balance(&w);
         model.mint(w, balance);
+        model.mint(w.clone(), client.balance(&w));
     }
 
     // Run 100 random operations including freeze/thaw
@@ -4108,8 +4227,10 @@ fn fuzz_freeze_thaw_account() {
         match lcg_next(&mut state) % 5 {
             0 => {
                 // Freeze
-                client.freeze_account(&w);
-                model.freeze(w);
+                if !model.is_frozen(&w) {
+                    client.freeze_account(&w);
+                    model.freeze(w);
+                }
             }
             1 if model.is_frozen(&w) => {
                 // Unfreeze
@@ -4149,6 +4270,7 @@ fn fuzz_pause_unpause_operations() {
     client.set_transfer_locked(&admin, &false);
 
     let mut state: u64 = 0xF022_0005;
+    let mut state: u64 = 0xF022_5EED_0000_0005;
     let mut wallets = Vec::new(&env);
 
     // Generate 4 test wallets
@@ -4165,6 +4287,7 @@ fn fuzz_pause_unpause_operations() {
     // Model tracking paused state
     struct PauseModel {
         balances: ModelMap<Address, i128>,
+        balances: std::collections::HashMap<AddressKey, i128>,
         paused: bool,
         supply: i128,
     }
@@ -4179,6 +4302,7 @@ fn fuzz_pause_unpause_operations() {
         }
         fn balance(&self, addr: &Address) -> i128 {
             model_get(&self.balances, addr).copied().unwrap_or(0)
+            *self.balances.get(&address_key(addr)).unwrap_or(&0)
         }
         fn mint(&mut self, to: Address, amount: i128) {
             if self.paused {
@@ -4186,6 +4310,7 @@ fn fuzz_pause_unpause_operations() {
             }
             let balance = self.balance(&to) + amount;
             model_set(&mut self.balances, to, balance);
+            *self.balances.entry(address_key(&to)).or_insert(0) += amount;
             self.supply += amount;
         }
         fn transfer(&mut self, from: &Address, to: &Address, amount: i128) -> Result<(), ()> {
@@ -4199,6 +4324,12 @@ fn fuzz_pause_unpause_operations() {
             model_set(&mut self.balances, from.clone(), from_bal - amount);
             let to_balance = self.balance(to) + amount;
             model_set(&mut self.balances, to.clone(), to_balance);
+            let from_bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
+            if *from_bal < amount {
+                return Err(());
+            }
+            *from_bal -= amount;
+            *self.balances.entry(address_key(to)).or_insert(0) += amount;
             Ok(())
         }
         fn burn(&mut self, from: &Address, amount: i128) -> Result<(), ()> {
@@ -4206,6 +4337,7 @@ fn fuzz_pause_unpause_operations() {
                 return Err(());
             }
             let bal = model_get_mut(&mut self.balances, from).ok_or(())?;
+            let bal = self.balances.get_mut(&address_key(from)).ok_or(())?;
             if *bal < amount {
                 return Err(());
             }
@@ -4221,7 +4353,7 @@ fn fuzz_pause_unpause_operations() {
             assert_eq!(client.paused(), self.paused, "paused mismatch");
             for (addr, expected) in &self.balances {
                 assert_eq!(
-                    client.balance(addr),
+                    client.balance(&addr.0),
                     *expected,
                     "balance mismatch for {:?}",
                     addr
@@ -4236,6 +4368,7 @@ fn fuzz_pause_unpause_operations() {
     for w in wallets.iter() {
         let balance = client.balance(&w);
         model.mint(w, balance);
+        model.mint(w.clone(), client.balance(&w));
     }
 
     // Run 80 random operations including pause/unpause

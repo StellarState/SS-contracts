@@ -13,6 +13,9 @@
 //!      `cancel_syndicate` to return uncommitted funds.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 mod errors;
 mod events;
@@ -157,7 +160,7 @@ impl InvoiceCoInvestment {
         // Transfer tokens to the contract (held in escrow).
         token::Client::new(&env, &cfg.token).transfer(
             &investor,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &amount,
         );
 

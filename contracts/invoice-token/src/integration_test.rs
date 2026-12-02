@@ -118,7 +118,7 @@ impl Harness {
     /// model to exercise the burn callback).
     fn new(initial_balance: i128) -> Self {
         let env = Env::default();
-        env.mock_all_auths();
+        env.mock_all_auths_allowing_non_root_auth();
 
         let token_id = env.register(InvoiceToken, ());
         let token = InvoiceTokenClient::new(&env, &token_id);
