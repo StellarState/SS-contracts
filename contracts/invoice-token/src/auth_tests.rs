@@ -12,6 +12,7 @@ use std::vec;
 use super::*;
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{Address, Env, IntoVal, Symbol};
+use std::{println, vec};
 
 use crate::errors::Error;
 
@@ -74,10 +75,12 @@ impl TokenAuthTestEnv {
             &7,
             &soroban_sdk::Symbol::new(&env, "INV_AUTH"),
             &minter,
+            &i128::MAX,
+            &1,
         );
 
         // Mint tokens to holder
-        token_client.mint(&holder, &1000, &minter);
+        token_client.mint(&holder, &1000, &admin);
         token_client.set_transfer_locked(&admin, &false);
 
         Self {
@@ -111,7 +114,9 @@ fn auth_matrix_token_initialize() {
             &"TTK".into_val(&env),
             &7,
             &Symbol::new(&env, "INV"),
-            &minter
+            &minter,
+            &1000,
+            &1,
         )
         .is_ok());
 
@@ -125,7 +130,9 @@ fn auth_matrix_token_initialize() {
             &"TTK".into_val(&env),
             &7,
             &Symbol::new(&env, "INV"),
-            &minter2
+            &minter2,
+            &1000,
+            &1,
         ),
         Err(Ok(Error::AlreadyInit))
     );
@@ -372,6 +379,7 @@ fn auth_matrix_transfer_from() {
 
     // Expired allowance should fail
     client.approve(&test_env.holder, &test_env.spender, &500, &100); // expires soon
+    env.ledger().with_mut(|li| li.sequence_number = 200);
     env.ledger().set_sequence_number(200);
     let result = client.try_transfer_from(&test_env.spender, &test_env.holder, &to, &100);
     assert_eq!(
@@ -533,6 +541,7 @@ fn auth_matrix_burn_from() {
 
     // Expired allowance should fail
     client.approve(&test_env.holder, &test_env.spender, &500, &100);
+    env.ledger().with_mut(|li| li.sequence_number = 200);
     env.ledger().set_sequence_number(200);
     let result = client.try_burn_from(&test_env.spender, &test_env.holder, &100);
     assert_eq!(
@@ -1210,6 +1219,11 @@ fn auth_token_comprehensive_matrix() {
         ),
     ];
 
+    let matrix_len = matrix.len();
+    for (method, roles) in &matrix {
+        println!("Method: {}", method);
+        for (role, expected) in roles {
+            println!("  {}: {}", role, if *expected { "✓" } else { "✗" });
     for (method, roles) in &matrix {
         std::println!("Method: {}", method);
         for &(role, expected) in roles {
@@ -1218,6 +1232,8 @@ fn auth_token_comprehensive_matrix() {
     }
 
     assert_eq!(
+        matrix_len, 30,
+        "Authorization matrix should cover all 30 entrypoints"
         matrix.len(),
         33,
         "Authorization matrix should cover all 33 entrypoints"
