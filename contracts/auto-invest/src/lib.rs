@@ -215,8 +215,21 @@ impl AutoInvest {
             return Err(Error::BudgetExceeded);
         }
 
+        let exposure_key = StorageKey::Exposure(wallet.clone(), invoice_id.clone());
+        let invested_in_invoice: i128 = env.storage().persistent().get(&exposure_key).unwrap_or(0);
+        let remaining_invoice_limit = rule
+            .max_amount_per_invoice
+            .checked_sub(invested_in_invoice)
+            .ok_or(Error::BudgetExceeded)?;
+        if remaining_invoice_limit <= 0 {
+            return Err(Error::BudgetExceeded);
+        }
+
         // Calculate investment amount
         let mut invest_amount = rule.max_amount_per_invoice;
+        if invest_amount > remaining_invoice_limit {
+            invest_amount = remaining_invoice_limit;
+        }
         if invest_amount > remaining_budget {
             invest_amount = remaining_budget;
         }
@@ -243,6 +256,9 @@ impl AutoInvest {
             .total_invested
             .checked_add(invest_amount)
             .ok_or(Error::BudgetExceeded)?;
+        let updated_exposure = invested_in_invoice
+            .checked_add(invest_amount)
+            .ok_or(Error::BudgetExceeded)?;
         listing.funding_needed = listing
             .funding_needed
             .checked_sub(invest_amount)
@@ -258,6 +274,9 @@ impl AutoInvest {
         env.storage()
             .persistent()
             .set(&StorageKey::Listing(invoice_id.clone()), &listing);
+        env.storage()
+            .persistent()
+            .set(&exposure_key, &updated_exposure);
 
         events::auto_invest_executed(&env, &wallet, &invoice_id, invest_amount);
 

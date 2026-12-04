@@ -135,3 +135,41 @@ fn test_disable_auto_invest_prevents_execution() {
     let res = client.try_execute_auto_invest(&operator, &investor, &id);
     assert!(res.is_err());
 }
+
+#[test]
+fn test_auto_invest_limit_is_cumulative_per_wallet_and_invoice() {
+    let env = Env::default();
+    env.mock_all_auths_allowing_non_root_auth();
+    let contract_id = env.register(AutoInvest, ());
+    let client = AutoInvestClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let operator = Address::generate(&env);
+    let investor = Address::generate(&env);
+    let token = setup_token(&env, &investor, 1_000);
+    client.initialize(&admin, &operator);
+    let criteria = AutoInvestCriteria {
+        min_yield_bps: 500,
+        max_duration_days: 60,
+        max_risk_tier: 2,
+        token: token.clone(),
+    };
+    client.set_auto_invest_rule(&investor, &criteria, &100, &Some(500));
+    let first = BytesN::from_array(&env, &[21u8; 32]);
+    let second = BytesN::from_array(&env, &[22u8; 32]);
+    client.register_listing(&first, &800, &30, &1, &token, &500);
+    client.register_listing(&second, &800, &30, &1, &token, &500);
+
+    assert_eq!(
+        client.execute_auto_invest(&operator, &investor, &first),
+        100
+    );
+    assert_eq!(
+        client.try_execute_auto_invest(&operator, &investor, &first),
+        Err(Ok(Error::BudgetExceeded))
+    );
+    assert_eq!(
+        client.execute_auto_invest(&operator, &investor, &second),
+        100
+    );
+    assert_eq!(client.get_listing(&second).funding_needed, 400);
+}

@@ -39,4 +39,6 @@ pub enum StorageKey {
     Operator,
     Rule(Address),
     Listing(BytesN<32>),
+    /// Cumulative principal committed by a wallet to an invoice.
+    Exposure(Address, BytesN<32>),
 }
