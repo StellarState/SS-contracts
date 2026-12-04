@@ -3,7 +3,7 @@
 //! gating, `get_funding_status`, and the one-shot `ThresholdReached` event.
 #![allow(deprecated, unused_variables, dead_code, unused_mut, clippy::all)]
 
-use soroban_sdk::testutils::{Address as _, Events};
+use soroban_sdk::testutils::{Address as _, Events, Ledger};
 use soroban_sdk::token::{Client as TokenClient, StellarAssetClient};
 use soroban_sdk::{Address, BytesN, Env, Symbol, TryFromVal, TryIntoVal, Val, Vec};
 
@@ -150,6 +150,36 @@ fn test_invest_rejects_above_max_and_accepts_partial_up_to_capacity() {
 
     // Above-cap attempts never move funds.
     assert_eq!(balance(&env, &f.token, &third), 500_000);
+}
+
+#[test]
+fn test_invest_and_top_up_reject_after_deadline_without_state_changes() {
+    let env = Env::default();
+    let f = setup(&env);
+    let id = invoice_id(&env, 23);
+    let investor = Address::generate(&env);
+    mint(&env, &f.token, &investor, 500_000);
+    create_threshold_invoice(&env, &f, &id, 80_000, 40_000, 100_000);
+
+    f.client.invest(&id, &investor, &40_000i128);
+    let before = f.client.get_funding_status(&id);
+    let before_position = f.client.get_investor_position(&id, &investor);
+    let before_balance = balance(&env, &f.token, &investor);
+
+    env.ledger().set_sequence_number(1001);
+    assert_eq!(
+        f.client.try_invest(&id, &investor, &10_000i128),
+        Err(Ok(Error::FundingDeadlineNotPassed))
+    );
+    assert_eq!(
+        f.client.try_top_up(&investor, &id, &10_000i128),
+        Err(Ok(Error::FundingDeadlineNotPassed))
+    );
+
+    let after = f.client.get_funding_status(&id);
+    assert_eq!(after.raised, before.raised);
+    assert_eq!(f.client.get_investor_position(&id, &investor), before_position);
+    assert_eq!(balance(&env, &f.token, &investor), before_balance);
 }
 
 #[test]
