@@ -14,4 +14,6 @@ pub enum Error {
     CriteriaMismatch = 8,
     BudgetExceeded = 9,
     InvalidAmount = 10,
+    /// A listing was registered with terms that conflict with its immutable record.
+    ListingTermsMismatch = 11,
 }

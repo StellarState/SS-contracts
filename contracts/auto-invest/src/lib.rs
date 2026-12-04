@@ -138,6 +138,24 @@ impl AutoInvest {
             return Err(Error::InvalidAmount);
         }
 
+        if let Some(existing) = env
+            .storage()
+            .persistent()
+            .get::<StorageKey, InvoiceListing>(&StorageKey::Listing(invoice_id.clone()))
+        {
+            // Registration retries are idempotent: preserve the remaining
+            // capacity and closed state after investments. Terms are immutable
+            // so a stale or conflicting registration cannot rewrite exposure.
+            if existing.yield_bps != yield_bps
+                || existing.duration_days != duration_days
+                || existing.risk_tier != risk_tier
+                || existing.token != token
+            {
+                return Err(Error::ListingTermsMismatch);
+            }
+            return Ok(());
+        }
+
         let listing = InvoiceListing {
             invoice_id: invoice_id.clone(),
             yield_bps,
