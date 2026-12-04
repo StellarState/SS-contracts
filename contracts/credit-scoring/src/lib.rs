@@ -41,7 +41,7 @@ fn compute_score_internal(factors: &IssuerFactors) -> u32 {
 
     let settlement_pts = factors.settlement_history.min(10) * 5;
 
-    let default_penalty = factors.default_count * 25;
+    let default_penalty = factors.default_count.saturating_mul(25);
 
     let tenure_pts = (factors.platform_tenure_days / 10).min(30);
 
