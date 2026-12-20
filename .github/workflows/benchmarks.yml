@@ -16,6 +16,11 @@ permissions:
   contents: read
   pull-requests: write
 
+env:
+  # Contracts that are benchmarked, and the largest allowed growth in percent.
+  BENCH_PACKAGES: invoice-escrow invoice-token payment-distributor secondary-market
+  BENCH_THRESHOLD_PERCENT: 10
+
 jobs:
   benchmark-comparison:
     name: Run and Compare Benchmarks
@@ -29,17 +34,20 @@ jobs:
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-unknown-unknown
+          targets: wasm32v1-none
 
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
 
       - name: Run Candidate Benchmarks (PR Branch)
         id: pr_bench
+        shell: bash
         run: |
           echo "Running candidate benchmarks on PR branch..."
-          cargo test --package invoice-escrow -- benchmarks --nocapture > pr_benchmarks.txt 2>&1 || true
-          cat pr_benchmarks.txt | head -n 30
+          : > pr_benchmarks.txt
+          for pkg in $BENCH_PACKAGES; do
+            cargo test --package "$pkg" -- benchmarks --nocapture 2>&1 | tee -a pr_benchmarks.txt
+          done
 
       - name: Checkout Base Branch
         run: |
@@ -48,10 +56,13 @@ jobs:
 
       - name: Run Baseline Benchmarks (Base Branch)
         id: base_bench
+        shell: bash
         run: |
           echo "Running baseline benchmarks on base branch..."
-          cargo test --package invoice-escrow -- benchmarks --nocapture > base_benchmarks.txt 2>&1 || true
-          cat base_benchmarks.txt | head -n 30
+          : > base_benchmarks.txt
+          for pkg in $BENCH_PACKAGES; do
+            cargo test --package "$pkg" -- benchmarks --nocapture 2>&1 | tee -a base_benchmarks.txt
+          done
 
       - name: Return to PR Branch
         run: |
@@ -62,7 +73,15 @@ jobs:
           python3 scripts/compare_benchmarks.py \
             --base base_benchmarks.txt \
             --pr pr_benchmarks.txt \
-            --output benchmark_summary.md
+            --output benchmark_summary.md \
+            --threshold "$BENCH_THRESHOLD_PERCENT"
+
+      - name: Comment summary on the pull request
+        if: always() && hashFiles('benchmark_summary.md') != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file benchmark_summary.md
 
       - name: Upload Benchmark Results
         uses: actions/upload-artifact@v4

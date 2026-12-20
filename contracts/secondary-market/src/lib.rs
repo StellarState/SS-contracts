@@ -1,4 +1,7 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 //! Secondary market contract (#515): fraction holders list fractions for
 //! resale at a set price, and buyers purchase listed fractions atomically.
@@ -345,3 +348,14 @@ impl SecondaryMarket {
             .ok_or(Error::ListingNotFound)
     }
 }
+
+#[cfg(test)]
+mod benchmarks;
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

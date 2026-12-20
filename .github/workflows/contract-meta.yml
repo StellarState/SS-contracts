@@ -1,0 +1,14 @@
+name: Contract Metadata
+
+on:
+  pull_request:
+    branches: [dev]
+
+jobs:
+  contract-meta:
+    name: Contract Metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check standard contract metadata keys
+        run: python3 scripts/check_contract_meta.py

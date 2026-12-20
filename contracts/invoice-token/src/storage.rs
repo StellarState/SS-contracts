@@ -34,14 +34,32 @@ pub fn set_total_supply(env: &soroban_sdk::Env, amount: i128) {
 pub fn get_balance(env: &soroban_sdk::Env, addr: &Address) -> i128 {
     let key = StorageKey::Balance(addr.clone());
     let balance = env.storage().persistent().get(&key).unwrap_or(0);
-
-    // Extend TTL to prevent key expiration during active use
-    let current_ledger = env.ledger().sequence();
-    env.storage()
-        .persistent()
-        .extend_ttl(&key, current_ledger + 1_000, current_ledger + 1_000);
-
+    bump_account(env, addr);
     balance
+}
+
+/// Retention policy (#698): an account's balance and its freeze restriction are
+/// refreshed together, so an active claim and its compliance metadata never
+/// need restoration at different times. Each entry is only extended when it
+/// exists, extension never shortens a lifetime, and it changes neither balances
+/// nor total supply. A restriction that is archived is not read as "not
+/// frozen": reading archived persistent state fails until it is restored, so
+/// transfer and burn guards cannot treat unavailable metadata as permission.
+/// Clients restore the `Frozen` key together with the `Balance` key.
+fn bump_account(env: &soroban_sdk::Env, addr: &Address) {
+    let current_ledger = env.ledger().sequence();
+    for key in [
+        StorageKey::Balance(addr.clone()),
+        StorageKey::Frozen(addr.clone()),
+    ] {
+        if env.storage().persistent().has(&key) {
+            env.storage().persistent().extend_ttl(
+                &key,
+                current_ledger + 1_000,
+                current_ledger + 1_000,
+            );
+        }
+    }
 }
 
 /// Set balance for an address (persistent storage).
@@ -59,10 +77,14 @@ pub fn set_balance(env: &soroban_sdk::Env, addr: &Address, amount: i128) {
 
 /// Check whether an account is frozen.
 pub fn is_account_frozen(env: &soroban_sdk::Env, account: &Address) -> bool {
-    env.storage()
+    let frozen: Option<bool> = env
+        .storage()
         .persistent()
-        .get(&StorageKey::Frozen(account.clone()))
-        .unwrap_or(false)
+        .get(&StorageKey::Frozen(account.clone()));
+    if frozen.is_some() {
+        bump_account(env, account);
+    }
+    frozen.unwrap_or(false)
 }
 
 /// Update an account's frozen state, removing unrestricted entries from storage.
@@ -70,6 +92,7 @@ pub fn set_account_frozen(env: &soroban_sdk::Env, account: &Address, frozen: boo
     let key = StorageKey::Frozen(account.clone());
     if frozen {
         env.storage().persistent().set(&key, &true);
+        bump_account(env, account);
     } else {
         env.storage().persistent().remove(&key);
     }

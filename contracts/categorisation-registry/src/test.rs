@@ -2,7 +2,7 @@
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Events as _, Ledger as _},
+    testutils::{Address as _, Ledger as _},
     Address, BytesN, Env, String,
 };
 
@@ -81,4 +81,19 @@ fn test_list_by_sector_pagination() {
     // Page 3 out of bounds
     let page3 = client.list_by_sector(&0, &3, &2);
     assert_eq!(page3.len(), 0);
+}
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(CategorisationRegistry, ());
+    let client = CategorisationRegistryClient::new(&env, &contract_id);
+    let issuer = Address::generate(&env);
+    let invoice_id = BytesN::from_array(&env, &[1u8; 32]);
+    client.register_category(&issuer, &invoice_id, &4, &String::from_str(&env, "Chips"));
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    assert_eq!(client.get_category(&invoice_id).sector, Sector::Technology);
+    assert_eq!(client.list_by_sector(&4, &0, &10).len(), 1);
 }

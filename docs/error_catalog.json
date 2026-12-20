@@ -1,0 +1,4991 @@
+{
+  "contracts": {
+    "accreditation-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        }
+      ]
+    },
+    "accreditation-renewal": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidExpiry"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "WalletNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "No reminder sweep has been started yet.",
+          "name": "NoActiveSweep"
+        },
+        {
+          "code": 7,
+          "doc": "The supplied sweep id is not the current sweep (it was superseded or never existed).",
+          "name": "StaleSweep"
+        },
+        {
+          "code": 8,
+          "doc": "The cursor points past the sweep's scanned frontier or its membership snapshot.",
+          "name": "InvalidCursor"
+        },
+        {
+          "code": 9,
+          "doc": "A page limit of zero, or a configured limit outside `1..=MAX_SCAN_PAGE_LIMIT`.",
+          "name": "InvalidPageLimit"
+        }
+      ]
+    },
+    "auditor-attestation": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidHash"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "AuditorAlreadyRegistered"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "AuditorNotFound"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "AuditorRevoked"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "DuplicateAttestation"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "DocHashMismatch"
+        }
+      ]
+    },
+    "auto-invest": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "RuleNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "RuleDisabled"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvoiceNotOpen"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "CriteriaMismatch"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "BudgetExceeded"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "InvalidAmount"
+        }
+      ]
+    },
+    "batch-settlement": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "EmptyBatch"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "BatchLimitExceeded"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvoiceNotFunded"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvoiceAlreadySettled"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "InvoiceNotMatured"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "InvalidShares"
+        }
+      ]
+    },
+    "bulk-listing": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidPrice"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidFee"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "EmptyBatch"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "BatchTooLarge"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "BulkNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "categorisation-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyRegistered"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotFound"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidSector"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidSubCategory"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "Unauthorized"
+        }
+      ]
+    },
+    "collateral": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "AlreadyLocked"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "NotLocked"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "credit-scoring": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "IssuerNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "NoPendingDowngrade"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "GracePeriodNotExpired"
+        }
+      ]
+    },
+    "debtor-exposure-cap": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "The caller is not the configured admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "The amount is not a positive number.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "The cap is not a positive number.",
+          "name": "InvalidCap"
+        },
+        {
+          "code": 6,
+          "doc": "The invoice is not registered with the contract.",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "The invoice has already been listed.",
+          "name": "InvoiceAlreadyListed"
+        },
+        {
+          "code": 8,
+          "doc": "The operation would raise the outstanding amount above the cap.",
+          "name": "DebtorCapExceeded"
+        },
+        {
+          "code": 9,
+          "doc": "The outstanding amount or a projected total overflowed.",
+          "name": "ArithmeticOverflow"
+        }
+      ]
+    },
+    "debtor-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "DebtorBlocked"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "AcknowledgementRequired"
+        }
+      ]
+    },
+    "dividend-reinvestment": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "NoMatchingInvoice"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "document-cid-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is neither the admin nor the invoice's registered issuer.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "The supplied CID is empty.",
+          "name": "InvalidCid"
+        },
+        {
+          "code": 6,
+          "doc": "This exact CID has already been registered for this invoice.",
+          "name": "DuplicateCid"
+        }
+      ]
+    },
+    "early-repayment": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidTerms"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "AlreadyRepaid"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InsufficientPayment"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "NoHolders"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "escape-hatch": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "Paused"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "EscapeNotEnabled"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "AlreadyWithdrawn"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "NoPosition"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "InsufficientVault"
+        }
+      ]
+    },
+    "exit-fee-schedule": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "FeeTooHigh"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidWindow"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "NoCommitment"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "FundingClosed"
+        }
+      ]
+    },
+    "fee-config": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the authorized admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Fee rate is outside the configured [min_bps, max_bps] bounds.",
+          "name": "FeeOutOfBounds"
+        },
+        {
+          "code": 5,
+          "doc": "Minimum bound is greater than maximum bound.",
+          "name": "InvalidBounds"
+        },
+        {
+          "code": 6,
+          "doc": "Bounds exceed the 10 000 bps (100%) hard ceiling.",
+          "name": "BoundsExceedMax"
+        },
+        {
+          "code": 7,
+          "doc": "Unknown / unsupported fee type.",
+          "name": "InvalidFeeType"
+        }
+      ]
+    },
+    "fee-discount": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidFeeBps"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "fee-treasury": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidRecipients"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "fraud-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the authorized admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Caller is not a whitelisted investor.",
+          "name": "NotWhitelisted"
+        },
+        {
+          "code": 5,
+          "doc": "This wallet already has an active report against the invoice.",
+          "name": "AlreadyReported"
+        },
+        {
+          "code": 6,
+          "doc": "No report found for the given report id.",
+          "name": "ReportNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "Report has already been resolved.",
+          "name": "AlreadyResolved"
+        },
+        {
+          "code": 8,
+          "doc": "Report is not in an active state.",
+          "name": "NotActive"
+        },
+        {
+          "code": 9,
+          "doc": "Already whitelisted.",
+          "name": "AlreadyWhitelisted"
+        },
+        {
+          "code": 10,
+          "doc": "Not currently whitelisted (cannot remove).",
+          "name": "NotWhitelistedErr"
+        },
+        {
+          "code": 11,
+          "doc": "No invoice registry has been configured.",
+          "name": "RegistryNotSet"
+        }
+      ]
+    },
+    "funding_threshold": {
+      "FundingError": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "WindowStillOpen"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "AlreadyChecked"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        }
+      ]
+    },
+    "grace-interest": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvoiceAlreadyRegistered"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "GracePeriodNotStarted"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "NothingToAccrue"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "AlreadySettled"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "interest-rate-oracle": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidRate"
+        }
+      ]
+    },
+    "investment-limit": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "InvalidLimit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "ConcentrationLimitExceeded"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "ArithmeticOverflow"
+        }
+      ]
+    },
+    "investor-notifications": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidConfig"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "NotificationNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidReceipt"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "DuplicateReceipt"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "AlreadyDelivered"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "NotificationExpired"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "RetryLimitExhausted"
+        },
+        {
+          "code": 12,
+          "doc": "",
+          "name": "RetryNotReady"
+        },
+        {
+          "code": 13,
+          "doc": "",
+          "name": "NotYetExpired"
+        },
+        {
+          "code": 14,
+          "doc": "",
+          "name": "ArithmeticOverflow"
+        }
+      ]
+    },
+    "investor-portfolio-health": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is neither the admin nor the authorised operator.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "The reported amount is not a positive amount.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "The wallet does not hold a position in the invoice.",
+          "name": "PositionNotFound"
+        }
+      ]
+    },
+    "investor-scoring": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidThresholds"
+        }
+      ]
+    },
+    "invoice-amendment": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidField"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "AmendmentNotFound"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "NotPending"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "TimeLockNotExpired"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "AlreadyExecuted"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "AlreadyRevoked"
+        },
+        {
+          "code": 12,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "invoice-assignment": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceDisputed"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "SettlementStarted"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "AssignmentPending"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "NoPendingAssignment"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "MissingConsent"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "SameDebtor"
+        },
+        {
+          "code": 12,
+          "doc": "",
+          "name": "NotCurrentDebtor"
+        },
+        {
+          "code": 13,
+          "doc": "",
+          "name": "InvalidAmount"
+        }
+      ]
+    },
+    "invoice-auto-rollover": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "NoActiveConfig"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "CandidateAlreadyExists"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "CandidateNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "CandidateClosed"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "invoice-co-investment": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "The amount is below the minimum co-investment threshold.",
+          "name": "BelowMinimum"
+        },
+        {
+          "code": 4,
+          "doc": "The syndicate does not exist.",
+          "name": "SyndicateNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "Caller is not the lead investor.",
+          "name": "NotLeadInvestor"
+        },
+        {
+          "code": 6,
+          "doc": "The funding window has closed without meeting the target.",
+          "name": "FundingWindowExpired"
+        },
+        {
+          "code": 7,
+          "doc": "execute_syndicate called before the funding target was met.",
+          "name": "TargetNotMet"
+        },
+        {
+          "code": 8,
+          "doc": "Syndicate has already been executed.",
+          "name": "AlreadyExecuted"
+        },
+        {
+          "code": 9,
+          "doc": "Syndicate has already been cancelled / refunded.",
+          "name": "AlreadyCancelled"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "invoice-co-investment-pool": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not allowed to perform the operation.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "An amount is not a valid positive amount.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "The contribution is below the minimum of the pool.",
+          "name": "BelowMinimum"
+        },
+        {
+          "code": 6,
+          "doc": "The pool does not exist.",
+          "name": "PoolNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "The pool was already executed and no longer accepts operations.",
+          "name": "PoolClosed"
+        },
+        {
+          "code": 8,
+          "doc": "The pool did not reach its target amount yet.",
+          "name": "TargetNotMet"
+        },
+        {
+          "code": 9,
+          "doc": "The investor has no contribution in the pool.",
+          "name": "NoContribution"
+        },
+        {
+          "code": 10,
+          "doc": "An amount overflowed while it was accumulated.",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "invoice-escrow": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Amount is zero or negative.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "Platform fee basis points exceed 10000 (100%).",
+          "name": "InvalidFeeBps"
+        },
+        {
+          "code": 6,
+          "doc": "No escrow exists for the given invoice.",
+          "name": "EscrowNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "Escrow already exists for this invoice (duplicate create).",
+          "name": "EscrowExists"
+        },
+        {
+          "code": 8,
+          "doc": "Escrow has already been funded.",
+          "name": "EscrowFunded"
+        },
+        {
+          "code": 9,
+          "doc": "Escrow has not been funded yet.",
+          "name": "EscrowNotFunded"
+        },
+        {
+          "code": 10,
+          "doc": "Payment has already been settled or escrow refunded.",
+          "name": "AlreadySettled"
+        },
+        {
+          "code": 11,
+          "doc": "Refund not allowed (e.g. not past due date or wrong status).",
+          "name": "RefundNotAllowed"
+        },
+        {
+          "code": 12,
+          "doc": "Token transfer failed (e.g. insufficient balance).",
+          "name": "TransferFailed"
+        },
+        {
+          "code": 13,
+          "doc": "Arithmetic overflow or invalid operation.",
+          "name": "Overflow"
+        },
+        {
+          "code": 14,
+          "doc": "Escrow has been cancelled by the seller.",
+          "name": "EscrowCancelled"
+        },
+        {
+          "code": 15,
+          "doc": "Contract is paused and the requested operation is temporarily disabled.",
+          "name": "Paused"
+        },
+        {
+          "code": 16,
+          "doc": "Payer is not the authorized debtor for this invoice.",
+          "name": "InvalidPayer"
+        },
+        {
+          "code": 17,
+          "doc": "Due date is invalid (e.g., in the past or zero).",
+          "name": "InvalidDueDate"
+        },
+        {
+          "code": 18,
+          "doc": "Asset decimals for payment token and invoice token do not align.",
+          "name": "InvalidAssetDecimals"
+        },
+        {
+          "code": 19,
+          "doc": "Nonce has already been consumed by a prior signed off-chain approval (replay attempt).",
+          "name": "NonceAlreadyUsed"
+        },
+        {
+          "code": 20,
+          "doc": "Escrow is not yet in a terminal state (Settled, Refunded, or Cancelled) and cannot be cleaned up.",
+          "name": "EscrowNotSettled"
+        },
+        {
+          "code": 21,
+          "doc": "Buyer is not whitelisted to fund escrows.",
+          "name": "NotWhitelisted"
+        },
+        {
+          "code": 22,
+          "doc": "Off-chain signature has expired (timestamp too old).",
+          "name": "SignatureExpired"
+        },
+        {
+          "code": 23,
+          "doc": "Funding amount does not meet the required milestone threshold.",
+          "name": "InvalidMilestoneAmount"
+        },
+        {
+          "code": 24,
+          "doc": "Cannot cancel because escrow is not in the correct state.",
+          "name": "CancelNotAllowed"
+        },
+        {
+          "code": 25,
+          "doc": "Penalty configuration is invalid (e.g. rate exceeds maximum).",
+          "name": "InvalidPenaltyConfig"
+        },
+        {
+          "code": 26,
+          "doc": "Payment token contract is invalid or does not implement the token interface.",
+          "name": "InvalidPaymentToken"
+        },
+        {
+          "code": 27,
+          "doc": "Invoice token contract is invalid or does not implement the required interface.",
+          "name": "InvalidInvoiceToken"
+        },
+        {
+          "code": 28,
+          "doc": "Payment token and invoice token must be different contracts.",
+          "name": "IdenticalTokens"
+        },
+        {
+          "code": 29,
+          "doc": "Investor has no position for this invoice.",
+          "name": "NoPositionFound"
+        },
+        {
+          "code": 30,
+          "doc": "Invoice status does not allow this operation.",
+          "name": "InvalidInvoiceStatus"
+        },
+        {
+          "code": 31,
+          "doc": "Remaining position after withdrawal is below the minimum investment floor.",
+          "name": "BelowMinimumInvestment"
+        },
+        {
+          "code": 32,
+          "doc": "Funding target has not yet been reached.",
+          "name": "FundingTargetNotReached"
+        },
+        {
+          "code": 33,
+          "doc": "Deposit amount is zero (dust prevention: use a positive amount).",
+          "name": "ZeroAmount"
+        },
+        {
+          "code": 34,
+          "doc": "Deposit amount is below the configured minimum investment.",
+          "name": "AmountBelowMinimum"
+        },
+        {
+          "code": 35,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 36,
+          "doc": "Escrow duration is outside the allowed [MIN, MAX] window.",
+          "name": "InvalidDuration"
+        },
+        {
+          "code": 37,
+          "doc": "Caller is not a member of the emergency admin multi-sig set.",
+          "name": "NotEmergencyAdmin"
+        },
+        {
+          "code": 38,
+          "doc": "Caller has already approved this emergency release (duplicate).",
+          "name": "AlreadyApproved"
+        },
+        {
+          "code": 39,
+          "doc": "Emergency release threshold has not been reached yet.",
+          "name": "ThresholdNotMet"
+        },
+        {
+          "code": 40,
+          "doc": "Emergency multi-sig config has not been set.",
+          "name": "EmergencyNotConfigured"
+        },
+        {
+          "code": 41,
+          "doc": "Pagination limit is invalid (zero).",
+          "name": "InvalidLimit"
+        },
+        {
+          "code": 42,
+          "doc": "Pagination limit exceeds maximum allowed page size.",
+          "name": "LimitExceeded"
+        },
+        {
+          "code": 43,
+          "doc": "Invoice with the given ID already exists.",
+          "name": "InvoiceAlreadyExists"
+        },
+        {
+          "code": 44,
+          "doc": "Yield basis points is invalid (must be between 1 and 5000).",
+          "name": "InvalidYield"
+        },
+        {
+          "code": 45,
+          "doc": "Funding deadline has not passed yet.",
+          "name": "FundingDeadlineNotPassed"
+        },
+        {
+          "code": 46,
+          "doc": "Repayment amount is less than the total raised amount.",
+          "name": "InsufficientRepayment"
+        },
+        {
+          "code": 47,
+          "doc": "New funding deadline must be greater than the current deadline.",
+          "name": "DeadlineNotExtended"
+        },
+        {
+          "code": 48,
+          "doc": "Payment or refund attempted after the due date (plus grace period) has passed.",
+          "name": "EscrowOverdue"
+        },
+        {
+          "code": 49,
+          "doc": "Refund attempted before the due date (plus grace period) has passed.",
+          "name": "EscrowNotOverdue"
+        },
+        {
+          "code": 50,
+          "doc": "Operation requires the escrow to be in the `Disputed` status.",
+          "name": "NotDisputed"
+        },
+        {
+          "code": 51,
+          "doc": "Dispute has already been resolved.",
+          "name": "AlreadyResolved"
+        },
+        {
+          "code": 52,
+          "doc": "Dispute resolution attempted after `dispute_timeout_secs` elapsed; only the default (refund-to-buyer) fallback is available past this point.",
+          "name": "DisputeTimedOut"
+        },
+        {
+          "code": 53,
+          "doc": "Early-settlement discount hook configuration is invalid, or the escrow is no longer in a state where configuring one is meaningful.",
+          "name": "InvalidEarlySettlement"
+        },
+        {
+          "code": 54,
+          "doc": "Installment repayment schedule is invalid (bad amounts/timestamps/sum), or cannot be modified in the escrow's current state.",
+          "name": "InvalidInstallmentSchedule"
+        },
+        {
+          "code": 55,
+          "doc": "Settlement fee exceeds the protocol's 10% safety ceiling.",
+          "name": "FeeTooHigh"
+        },
+        {
+          "code": 57,
+          "doc": "A registered invoice has reached its configured unique-investor cap.",
+          "name": "MaxInvestorsReached"
+        },
+        {
+          "code": 56,
+          "doc": "Investor cap is outside the supported range.",
+          "name": "InvalidMaxInvestors"
+        },
+        {
+          "code": 58,
+          "doc": "The requested payment token is outside the escrow's accepted token set.",
+          "name": "TokenNotAccepted"
+        },
+        {
+          "code": 59,
+          "doc": "The same administrator cannot propose and approve one settlement.",
+          "name": "SameAdminApproval"
+        },
+        {
+          "code": 60,
+          "doc": "No settlement proposal exists for the invoice.",
+          "name": "SettlementNotProposed"
+        },
+        {
+          "code": 61,
+          "doc": "Funding thresholds are invalid (must satisfy `0 < min <= funding_target <= max`).",
+          "name": "InvalidFundingThreshold"
+        },
+        {
+          "code": 62,
+          "doc": "Total raised is below the invoice's minimum funding threshold, so the proceeds cannot be released to the issuer yet.",
+          "name": "FundingThresholdNotReached"
+        },
+        {
+          "code": 63,
+          "doc": "Investment would push the total raised above the maximum funding threshold (invoice funding capacity is exhausted).",
+          "name": "MaxFundingThresholdExceeded"
+        },
+        {
+          "code": 64,
+          "doc": "Wallet's secondary-market buy limit for the current window was exceeded.",
+          "name": "BuyLimitExceeded"
+        },
+        {
+          "code": 65,
+          "doc": "The currency is not in the admin-configured supported currency list.",
+          "name": "UnsupportedCurrency"
+        },
+        {
+          "code": 66,
+          "doc": "The FX oracle rate is older than the allowed staleness window.",
+          "name": "StalePrice"
+        },
+        {
+          "code": 67,
+          "doc": "No FX oracle contract has been configured.",
+          "name": "FxOracleNotSet"
+        },
+        {
+          "code": 68,
+          "doc": "Per-invoice investor cap reached; get_investor_count reports current/max.",
+          "name": "InvestorCapReached"
+        },
+        {
+          "code": 69,
+          "doc": "Custody already registered for the destination custodian and invoice.",
+          "name": "CustodyExists"
+        },
+        {
+          "code": 70,
+          "doc": "No beneficial ownership record exists for this position.",
+          "name": "CustodyNotFound"
+        },
+        {
+          "code": 71,
+          "doc": "Operation would dispose of a beneficial owner's reserved position.",
+          "name": "PositionInCustody"
+        },
+        {
+          "code": 72,
+          "doc": "Issuer must restore its collateral ratio before creating invoices.",
+          "name": "CollateralTopUpRequired"
+        },
+        {
+          "code": 73,
+          "doc": "Collateral account has not been configured for this issuer.",
+          "name": "CollateralNotConfigured"
+        },
+        {
+          "code": 74,
+          "doc": "Issuer's collateral already meets the required ratio.",
+          "name": "CollateralRatioHealthy"
+        },
+        {
+          "code": 75,
+          "doc": "Invalid collateral threshold or mismatched collateral/payment token.",
+          "name": "InvalidCollateralConfig"
+        },
+        {
+          "code": 76,
+          "doc": "Payout would consume collateral reserved for issuer obligations.",
+          "name": "CollateralReserved"
+        },
+        {
+          "code": 77,
+          "doc": "Payout would consume repayment deposits reserved for another invoice.",
+          "name": "RepaymentReserved"
+        },
+        {
+          "code": 78,
+          "doc": "The receipt cursor is beyond the number of receipts recorded.",
+          "name": "InvalidCursor"
+        },
+        {
+          "code": 79,
+          "doc": "The invoice has reached its retained receipt-history limit.",
+          "name": "ReceiptLimitReached"
+        },
+        {
+          "code": 80,
+          "doc": "Pending settlement proposal has expired.",
+          "name": "SettlementProposalExpired"
+        }
+      ]
+    },
+    "invoice-extension": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvoiceAlreadyRegistered"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "DueDatePassed"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidMaturity"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "MaxExtensionExceeded"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "ProposalNotFound"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "NotHolder"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "AlreadyVoted"
+        },
+        {
+          "code": 12,
+          "doc": "",
+          "name": "AlreadyExecuted"
+        },
+        {
+          "code": 13,
+          "doc": "",
+          "name": "ApprovalNotMet"
+        },
+        {
+          "code": 14,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "invoice-greylisting": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidDuration"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceGreylisted"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "NotGreylisted"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "invoice-hardship-extension": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "The invoice is not registered with the contract.",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 4,
+          "doc": "The number of additional days is not a positive number.",
+          "name": "InvalidDays"
+        },
+        {
+          "code": 5,
+          "doc": "The extension exceeds the maximum number of additional days.",
+          "name": "MaxExtensionExceeded"
+        },
+        {
+          "code": 6,
+          "doc": "The invoice has no due date.",
+          "name": "InvalidDueDate"
+        }
+      ]
+    },
+    "invoice-impact-reporting": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address.",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "Invoice settlement record not found.",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "Invoice is not yet settled. Impact reports can only be submitted post-settlement.",
+          "name": "NotSettled"
+        },
+        {
+          "code": 7,
+          "doc": "An impact report already exists for this invoice.",
+          "name": "ReportAlreadyExists"
+        },
+        {
+          "code": 8,
+          "doc": "No impact report found for this invoice.",
+          "name": "ReportNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "Impact report is already verified.",
+          "name": "AlreadyVerified"
+        },
+        {
+          "code": 10,
+          "doc": "Invalid report type specified.",
+          "name": "InvalidReportType"
+        },
+        {
+          "code": 11,
+          "doc": "Invalid metrics hash.",
+          "name": "InvalidMetricsHash"
+        }
+      ]
+    },
+    "invoice-insurance": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidCoverage"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "PolicyAlreadyExists"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "PayoutAlreadyTriggered"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InsufficientPool"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "Overflow"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "InvalidLoss"
+        }
+      ]
+    },
+    "invoice-issuer-verification": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "expiry_timestamp must be in the future relative to the current ledger time.",
+          "name": "InvalidExpiry"
+        },
+        {
+          "code": 6,
+          "doc": "No verification record exists for this issuer.",
+          "name": "NotVerified"
+        }
+      ]
+    },
+    "invoice-maturity": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not the configured admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Maturity has already been configured for this invoice (set-once).",
+          "name": "MaturityAlreadySet"
+        },
+        {
+          "code": 5,
+          "doc": "No maturity exists for the given invoice.",
+          "name": "MaturityNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "Maturity timestamp must be strictly in the future.",
+          "name": "InvalidMaturity"
+        },
+        {
+          "code": 7,
+          "doc": "`trigger_maturity` was called before the maturity timestamp.",
+          "name": "NotMature"
+        },
+        {
+          "code": 8,
+          "doc": "Settlement was already triggered for this invoice.",
+          "name": "SettlementAlreadyTriggered"
+        }
+      ]
+    },
+    "invoice-metadata-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "No invoice exists for the given ID.",
+          "name": "NotRegistered"
+        },
+        {
+          "code": 5,
+          "doc": "An invoice with this ID is already registered.",
+          "name": "AlreadyRegistered"
+        },
+        {
+          "code": 6,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 7,
+          "doc": "Face value or yield supplied at registration is not positive.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 8,
+          "doc": "The requested status transition is not a valid move in the invoice state machine (see `InvoiceStatus::can_transition_to`).",
+          "name": "InvalidTransition"
+        },
+        {
+          "code": 9,
+          "doc": "Metadata cannot be edited once an invoice is funded or terminal.",
+          "name": "MetadataLocked"
+        },
+        {
+          "code": 10,
+          "doc": "Metadata revision counter overflowed.",
+          "name": "RevisionOverflow"
+        }
+      ]
+    },
+    "invoice-milestone": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidIndex"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "AlreadyVerified"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "MilestonesAlreadySet"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "InvalidExpiry"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "EvidenceExpired"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "EvidenceNotExpired"
+        },
+        {
+          "code": 12,
+          "doc": "",
+          "name": "EvidenceAlreadyReported"
+        },
+        {
+          "code": 13,
+          "doc": "",
+          "name": "InvalidEvidenceHash"
+        }
+      ]
+    },
+    "invoice-performance-alert": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is neither the admin nor the authorised operator.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "No metrics have been recorded for the invoice.",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "Target or funded amount is not a valid pair of amounts.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 6,
+          "doc": "Maturity or due date is missing.",
+          "name": "InvalidTimestamp"
+        }
+      ]
+    },
+    "invoice-pool": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidPool"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidWeights"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "PoolNotFound"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "YieldNotSet"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "invoice-rating": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceNotSettled"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "NotFractionHolder"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidScore"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "AlreadyRated"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "InvoiceAlreadyRegistered"
+        }
+      ]
+    },
+    "invoice-refund": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not the configured admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Amount is zero or negative.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "An invoice with the given id has already been registered.",
+          "name": "InvoiceAlreadyExists"
+        },
+        {
+          "code": 6,
+          "doc": "No invoice exists for the given id.",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "Expiry timestamp must be strictly in the future at registration time.",
+          "name": "InvalidExpiry"
+        },
+        {
+          "code": 8,
+          "doc": "`trigger_refund` was called before the invoice expired.",
+          "name": "InvoiceNotExpired"
+        },
+        {
+          "code": 9,
+          "doc": "The invoice reached its funding threshold and is not refund-eligible.",
+          "name": "InvoiceFunded"
+        },
+        {
+          "code": 10,
+          "doc": "Invoice has already been refunded (re-trigger rejected).",
+          "name": "AlreadyRefunded"
+        },
+        {
+          "code": 11,
+          "doc": "Per-invoice investor cap reached.",
+          "name": "TooManyInvestors"
+        },
+        {
+          "code": 12,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        },
+        {
+          "code": 13,
+          "doc": "Invoice has expired; new investments are no longer accepted.",
+          "name": "InvoiceExpired"
+        },
+        {
+          "code": 14,
+          "doc": "Investment amount exceeds the remaining capacity toward the funding threshold.",
+          "name": "ExceedsFundingThreshold"
+        }
+      ]
+    },
+    "invoice-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "No classification exists for the given invoice.",
+          "name": "NotRegistered"
+        },
+        {
+          "code": 5,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 6,
+          "doc": "The category index has reached its configured capacity.",
+          "name": "CategoryIndexFull"
+        }
+      ]
+    },
+    "invoice-settlement": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidFeeBps"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "AlreadyRepaid"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "NothingToDistribute"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "AlreadyDistributed"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "HolderNotFound"
+        },
+        {
+          "code": 12,
+          "doc": "",
+          "name": "Overflow"
+        },
+        {
+          "code": 13,
+          "doc": "",
+          "name": "InvalidHolders"
+        },
+        {
+          "code": 14,
+          "doc": "",
+          "name": "InvalidEvidence"
+        },
+        {
+          "code": 15,
+          "doc": "",
+          "name": "EvidenceAlreadyUsed"
+        },
+        {
+          "code": 16,
+          "doc": "",
+          "name": "EvidenceAlreadySet"
+        },
+        {
+          "code": 17,
+          "doc": "",
+          "name": "EvidenceMismatch"
+        }
+      ]
+    },
+    "invoice-snapshot": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not the configured admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Balance amount is negative.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "Per-invoice holder cap reached.",
+          "name": "TooManyHolders"
+        },
+        {
+          "code": 6,
+          "doc": "No (live) snapshot exists for the given id.",
+          "name": "SnapshotNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        },
+        {
+          "code": 8,
+          "doc": "The snapshot holds no balances to distribute against.",
+          "name": "NothingToDistribute"
+        }
+      ]
+    },
+    "invoice-token": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin or minter).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "RoleNotGranted"
+        },
+        {
+          "code": 5,
+          "doc": "Amount is zero or negative.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 6,
+          "doc": "Insufficient balance for transfer or burn.",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InsufficientBalanceForFee"
+        },
+        {
+          "code": 8,
+          "doc": "Insufficient allowance for transfer_from or burn_from.",
+          "name": "InsufficientAllowance"
+        },
+        {
+          "code": 9,
+          "doc": "Allowance has expired (expiration_ledger passed).",
+          "name": "AllowanceExpired"
+        },
+        {
+          "code": 10,
+          "doc": "Transfers are locked (pre-settlement restriction).",
+          "name": "TransferLocked"
+        },
+        {
+          "code": 11,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        },
+        {
+          "code": 12,
+          "doc": "Approval expiration_ledger must be >= current ledger unless setting amount to 0.",
+          "name": "InvalidExpiration"
+        },
+        {
+          "code": 13,
+          "doc": "Contract is paused and the requested operation is temporarily disabled.",
+          "name": "Paused"
+        },
+        {
+          "code": 14,
+          "doc": "Token decimals exceed the supported sub-asset precision.",
+          "name": "InvalidDecimals"
+        },
+        {
+          "code": 15,
+          "doc": "Token name or symbol metadata is empty (SEP-41 requires non-empty metadata).",
+          "name": "InvalidMetadata"
+        },
+        {
+          "code": 16,
+          "doc": "No allowance exists for (from, spender), so its expiration cannot be extended.",
+          "name": "AllowanceNotFound"
+        },
+        {
+          "code": 17,
+          "doc": "Batch length mismatch between addresses and amounts.",
+          "name": "BatchLengthMismatch"
+        },
+        {
+          "code": 18,
+          "doc": "Fee basis points exceed maximum.",
+          "name": "InvalidFeeBps"
+        },
+        {
+          "code": 19,
+          "doc": "The account is frozen and cannot participate in the requested operation.",
+          "name": "AccountFrozen"
+        },
+        {
+          "code": 20,
+          "doc": "The account is not frozen.",
+          "name": "AccountNotFrozen"
+        },
+        {
+          "code": 21,
+          "doc": "An address parameter contains an all-zero account or contract address.",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 22,
+          "doc": "Direct transfer_from is disabled; recipient consent via request_transfer/accept_transfer is required.",
+          "name": "TransferConsentRequired"
+        },
+        {
+          "code": 23,
+          "doc": "Pending transfer request does not exist.",
+          "name": "PendingTransferNotFound"
+        },
+        {
+          "code": 24,
+          "doc": "Pending transfer request has expired.",
+          "name": "PendingTransferExpired"
+        },
+        {
+          "code": 25,
+          "doc": "Caller is not the intended recipient of the pending transfer.",
+          "name": "NotTransferRecipient"
+        },
+        {
+          "code": 26,
+          "doc": "Transfer nonce has already been used.",
+          "name": "InvalidNonce"
+        }
+      ]
+    },
+    "invoice-tranche": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidTrancheConfig"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidTrancheType"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "TrancheAlreadyExists"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "TrancheNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "AlreadySettled"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "ArithmeticOverflow"
+        }
+      ]
+    },
+    "issuer-tier-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidConfig"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "LimitsNotSet"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "TierLimitExceeded"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvalidAmount"
+        }
+      ]
+    },
+    "kyc-whitelist": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "BatchTooLarge"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "BatchLengthMismatch"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "EmptyBatch"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidPagination"
+        }
+      ]
+    },
+    "loyalty-tier": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidThresholds"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "multisig-admin": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not an authorized signer.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Threshold must be between 1 and the signer count.",
+          "name": "InvalidThreshold"
+        },
+        {
+          "code": 5,
+          "doc": "Signer set is empty, has duplicates, or exceeds the cap.",
+          "name": "InvalidSignerSet"
+        },
+        {
+          "code": 6,
+          "doc": "No proposal exists with the given id.",
+          "name": "ProposalNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "Proposal is not pending (already executed).",
+          "name": "ProposalNotPending"
+        },
+        {
+          "code": 8,
+          "doc": "Signer already approved this proposal.",
+          "name": "AlreadySigned"
+        },
+        {
+          "code": 9,
+          "doc": "Not enough approvals collected to execute.",
+          "name": "ThresholdNotReached"
+        },
+        {
+          "code": 10,
+          "doc": "Proposal was rejected; execution is permanently blocked.",
+          "name": "ProposalWasRejected"
+        },
+        {
+          "code": 11,
+          "doc": "Action parameters are missing or invalid for the action type.",
+          "name": "InvalidActionParams"
+        },
+        {
+          "code": 12,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        },
+        {
+          "code": 13,
+          "doc": "Admin must be a member of the initial signer set.",
+          "name": "AdminNotSigner"
+        },
+        {
+          "code": 14,
+          "doc": "Proposal nonce is stale (too low).",
+          "name": "NonceStale"
+        },
+        {
+          "code": 15,
+          "doc": "Proposal nonce is in the future (too high).",
+          "name": "NonceFuture"
+        },
+        {
+          "code": 16,
+          "doc": "Proposal with this nonce already exists.",
+          "name": "NonceDuplicate"
+        }
+      ]
+    },
+    "nonce-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "NonceAlreadyUsed"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "BatchTooLarge"
+        }
+      ]
+    },
+    "onboarding-bonus": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "AlreadyClaimed"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InsufficientBonusPool"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "operator-approvals": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "NotOperator"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "TooManyOperators"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidExpiry"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "NothingToClaim"
+        }
+      ]
+    },
+    "order-book": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "OrderNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "OrderNotActive"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidPrice"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InsufficientEscrow"
+        }
+      ]
+    },
+    "overcollateral-reward": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "IssuerNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "NotOvercollateral"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "StreakTooShort"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "DiscountAlreadyPending"
+        }
+      ]
+    },
+    "partial-settlement": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceAlreadySettled"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "AmountExceedsRemaining"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvalidShares"
+        }
+      ]
+    },
+    "payment-distributor": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidEscrowStatus"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "NothingToDistribute"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "RefundAlreadyDistributed"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "Overflow"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "WrongDistributor"
+        },
+        {
+          "code": 10,
+          "doc": "Fee BPS exceeds maximum allowed value (10,000). Issue #124.",
+          "name": "InvalidBps"
+        },
+        {
+          "code": 11,
+          "doc": "A re-entrant call into a guarded entrypoint was detected. Issue #127.",
+          "name": "ReentrancyDetected"
+        },
+        {
+          "code": 12,
+          "doc": "A referral cut was requested without a valid referral recipient. Issue #130.",
+          "name": "InvalidReferralCut"
+        },
+        {
+          "code": 13,
+          "doc": "Referral cut plus recipient shares exceed the total (10,000 BPS). Issue #130.",
+          "name": "SplitsExceedTotal"
+        },
+        {
+          "code": 14,
+          "doc": "A distribution split is malformed (empty or mismatched recipients/shares). Issue #130.",
+          "name": "InvalidSplit"
+        },
+        {
+          "code": 15,
+          "doc": "No assets were supplied to a multi-asset distribution. Issue #126.",
+          "name": "EmptyAssetList"
+        },
+        {
+          "code": 16,
+          "doc": "The same asset appears more than once in a multi-asset distribution. Issue #126.",
+          "name": "AssetMismatch"
+        },
+        {
+          "code": 17,
+          "doc": "The contract holds no balance to withdraw. Issue #125.",
+          "name": "NothingToWithdraw"
+        },
+        {
+          "code": 18,
+          "doc": "The calling escrow contract does not match the whitelisted escrow address. Issue #131.",
+          "name": "UnauthorizedEscrow"
+        },
+        {
+          "code": 19,
+          "doc": "The contract balance is insufficient to distribute the requested amount. Issue #120.",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 20,
+          "doc": "The contract holds no dust balance to sweep. Issue #119.",
+          "name": "NothingToSweep"
+        },
+        {
+          "code": 21,
+          "doc": "Batch must contain at least one entry.",
+          "name": "EmptyBatch"
+        },
+        {
+          "code": 22,
+          "doc": "Batch exceeds the maximum allowed number of entries.",
+          "name": "BatchTooLarge"
+        },
+        {
+          "code": 23,
+          "doc": "Fee fanout contains more recipients than allowed.",
+          "name": "TooManyFeeRecipients"
+        },
+        {
+          "code": 24,
+          "doc": "Fee fanout amounts are invalid.",
+          "name": "InvalidFeeSplit"
+        },
+        {
+          "code": 25,
+          "doc": "Investor bonus rate exceeds the maximum.",
+          "name": "InvalidBonusRate"
+        },
+        {
+          "code": 26,
+          "doc": "Refund contains more funders than allowed.",
+          "name": "TooManyRefundRecipients"
+        },
+        {
+          "code": 27,
+          "doc": "Refund weights are invalid.",
+          "name": "InvalidRefundWeight"
+        },
+        {
+          "code": 28,
+          "doc": "Nothing left in the distributor to refund. Issue #482.",
+          "name": "NothingToRefund"
+        },
+        {
+          "code": 29,
+          "doc": "Recipient payout was already completed.",
+          "name": "AlreadyDistributed"
+        },
+        {
+          "code": 30,
+          "doc": "Payout receipt does not exist.",
+          "name": "PayoutNotFound"
+        }
+      ]
+    },
+    "platform-pause": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "The platform is not currently paused.",
+          "name": "NotPaused"
+        },
+        {
+          "code": 6,
+          "doc": "A resume has not been queued; nothing to execute or cancel.",
+          "name": "NoResumeQueued"
+        },
+        {
+          "code": 7,
+          "doc": "The queued resume's 24h timelock has not yet elapsed.",
+          "name": "TimelockNotElapsed"
+        },
+        {
+          "code": 8,
+          "doc": "Contract address is already registered.",
+          "name": "ContractAlreadyRegistered"
+        },
+        {
+          "code": 9,
+          "doc": "Contract address is not registered.",
+          "name": "ContractNotRegistered"
+        },
+        {
+          "code": 10,
+          "doc": "Too many contracts registered.",
+          "name": "TooManyContracts"
+        },
+        {
+          "code": 11,
+          "doc": "Failed to propagate freeze to a registered contract.",
+          "name": "FreezePropagationFailed"
+        }
+      ]
+    },
+    "pool-rebalance": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Weights provided do not sum to 10 000 bps.",
+          "name": "InvalidWeights"
+        },
+        {
+          "code": 5,
+          "doc": "The proposal does not exist.",
+          "name": "ProposalNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "execute_rebalance called before the 24h timelock has elapsed.",
+          "name": "TimeNotReached"
+        },
+        {
+          "code": 7,
+          "doc": "The proposal has already been executed.",
+          "name": "AlreadyExecuted"
+        },
+        {
+          "code": 8,
+          "doc": "The pool referenced in the proposal does not exist.",
+          "name": "PoolNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "portfolio-nav-snapshot": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "DuplicateSnapshot"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "SnapshotNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvalidDateRange"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidAmount"
+        }
+      ]
+    },
+    "portfolio-snapshot": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "No snapshot exists for the given wallet and snapshot id.",
+          "name": "SnapshotNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "The token registry has reached its configured capacity.",
+          "name": "TooManyTokens"
+        },
+        {
+          "code": 7,
+          "doc": "No registered token exists for the given invoice id.",
+          "name": "TokenNotFound"
+        }
+      ]
+    },
+    "price-cap": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidMultiplier"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceNotRecorded"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "PriceCapExceeded"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "price-stabilisation": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidPrice"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "ThresholdNotMet"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InsufficientReserve"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "StabilisationAlreadyActive"
+        }
+      ]
+    },
+    "rate-auction": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized yet.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the authorized party for this operation.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "An address argument is the zero / invalid address.",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "`start_rate_bps` must be > 0 and \u2264 `max_rate_bps`.",
+          "name": "InvalidRateRange"
+        },
+        {
+          "code": 6,
+          "doc": "`step_bps` must be > 0.",
+          "name": "InvalidStep"
+        },
+        {
+          "code": 7,
+          "doc": "`step_ledgers` must be > 0.",
+          "name": "InvalidStepLedgers"
+        },
+        {
+          "code": 8,
+          "doc": "`face_value` must be > 0.",
+          "name": "InvalidFaceValue"
+        },
+        {
+          "code": 9,
+          "doc": "An auction for this invoice_id already exists.",
+          "name": "AuctionExists"
+        },
+        {
+          "code": 10,
+          "doc": "No auction found for this invoice_id.",
+          "name": "AuctionNotFound"
+        },
+        {
+          "code": 11,
+          "doc": "The auction is not in the Open state.",
+          "name": "AuctionNotOpen"
+        },
+        {
+          "code": 12,
+          "doc": "Commitment amount must be > 0.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 13,
+          "doc": "Commitment would exceed the remaining funding needed.",
+          "name": "ExceedsFaceValue"
+        },
+        {
+          "code": 14,
+          "doc": "Cannot cancel an auction that already has commitments.",
+          "name": "HasCommitments"
+        },
+        {
+          "code": 15,
+          "doc": "A checked arithmetic operation overflowed.",
+          "name": "Overflow"
+        },
+        {
+          "code": 16,
+          "doc": "Auction has expired at the max rate; use `close_expired` to settle.",
+          "name": "AuctionExpired"
+        }
+      ]
+    },
+    "referral": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin or not the bound escrow).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Referee already has a referrer registered.",
+          "name": "AlreadyReferred"
+        },
+        {
+          "code": 5,
+          "doc": "Referee and referrer are the same address.",
+          "name": "SelfReferral"
+        },
+        {
+          "code": 6,
+          "doc": "No referrer found for the given referee.",
+          "name": "NoReferrer"
+        },
+        {
+          "code": 7,
+          "doc": "No pending rewards to claim.",
+          "name": "NothingToClaim"
+        },
+        {
+          "code": 8,
+          "doc": "Insufficient contract balance to pay out rewards.",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 9,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        },
+        {
+          "code": 10,
+          "doc": "Fee basis points exceed 10000 (100%).",
+          "name": "InvalidFeeBps"
+        },
+        {
+          "code": 11,
+          "doc": "Amount is zero or negative.",
+          "name": "InvalidAmount"
+        }
+      ]
+    },
+    "referral-tier-upgrade": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "reputation": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "revolving-credit-line": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "LineExists"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "LineNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "LimitExceeded"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "LineFrozen"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "OutstandingBalance"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "DrawNotFound"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "secondary-cooldown": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "CooldownActive"
+        }
+      ]
+    },
+    "secondary-fee": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin or not the secondary market).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Sale amount is zero or negative.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "Fee basis points exceed 10000 (100%).",
+          "name": "InvalidFeeBps"
+        },
+        {
+          "code": 6,
+          "doc": "No secondary market contract has been bound yet.",
+          "name": "SecondaryMarketNotSet"
+        },
+        {
+          "code": 7,
+          "doc": "The fee contract (or the caller) cannot cover the sale amount.",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 8,
+          "doc": "Address is invalid (zero address, or the contract itself).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 9,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        },
+        {
+          "code": 10,
+          "doc": "No invoice registry has been configured.",
+          "name": "RegistryNotSet"
+        },
+        {
+          "code": 11,
+          "doc": "The invoice is not classified in the invoice registry.",
+          "name": "InvoiceNotRegistered"
+        }
+      ]
+    },
+    "secondary-market": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidPrice"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "ListingNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "ListingNotActive"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "ListingExpired"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "ExceedsListedQuantity"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "InvalidExpiry"
+        },
+        {
+          "code": 12,
+          "doc": "Ask is below the current minimum; get_floor_price supplies the breakdown.",
+          "name": "FloorPriceViolation"
+        },
+        {
+          "code": 13,
+          "doc": "Multiplier must be between 1 and 10,000 basis points.",
+          "name": "InvalidFloorMultiplier"
+        },
+        {
+          "code": 14,
+          "doc": "Yield must be nonnegative and total fractions strictly positive.",
+          "name": "InvalidFloorInputs"
+        },
+        {
+          "code": 15,
+          "doc": "",
+          "name": "FloorNotConfigured"
+        },
+        {
+          "code": 16,
+          "doc": "Listing assets do not match the admin-configured invoice assets.",
+          "name": "FloorAssetMismatch"
+        },
+        {
+          "code": 17,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "secondary-market-oracle": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidPrice"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidTerms"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "NoTerms"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "ArithmeticOverflow"
+        }
+      ]
+    },
+    "secondary-trade-history": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "price or amount must be strictly positive.",
+          "name": "InvalidTrade"
+        },
+        {
+          "code": 6,
+          "doc": "Caller is not the authorized recorder.",
+          "name": "NotRecorder"
+        },
+        {
+          "code": 7,
+          "doc": "No trade has ever been recorded for this invoice.",
+          "name": "NoTrades"
+        }
+      ]
+    },
+    "settlement-priority-queue": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized yet.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "An address argument is the zero / invalid address.",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "The priority order is missing one or more PayeeClass variants.",
+          "name": "MissingPayeeClass"
+        },
+        {
+          "code": 6,
+          "doc": "The priority order contains duplicate PayeeClass variants.",
+          "name": "DuplicatePayeeClass"
+        },
+        {
+          "code": 7,
+          "doc": "The order vec does not contain exactly PAYEE_CLASS_COUNT entries.",
+          "name": "InvalidOrderLength"
+        },
+        {
+          "code": 8,
+          "doc": "No priority order has been configured yet.",
+          "name": "PriorityNotSet"
+        },
+        {
+          "code": 9,
+          "doc": "An invoice with this id has not been registered.",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 10,
+          "doc": "An invoice with this id is already registered.",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 11,
+          "doc": "Distribution amount must be greater than zero.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 12,
+          "doc": "An owed amount for a payee class is negative.",
+          "name": "InvalidOwed"
+        },
+        {
+          "code": 13,
+          "doc": "A checked arithmetic operation overflowed.",
+          "name": "Overflow"
+        },
+        {
+          "code": 14,
+          "doc": "The invoice has already been distributed; call again is a no-op guard.",
+          "name": "AlreadyDistributed"
+        }
+      ]
+    },
+    "staking-rewards": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidLock"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "StakeNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "StillLocked"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InsufficientPool"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "Overflow"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "EpochAlreadyActive"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "NoActiveEpoch"
+        },
+        {
+          "code": 12,
+          "doc": "",
+          "name": "EpochNotFound"
+        },
+        {
+          "code": 13,
+          "doc": "",
+          "name": "EpochNotEnded"
+        },
+        {
+          "code": 14,
+          "doc": "",
+          "name": "EpochNotOpen"
+        },
+        {
+          "code": 15,
+          "doc": "",
+          "name": "NotEligible"
+        },
+        {
+          "code": 16,
+          "doc": "",
+          "name": "AlreadyClaimed"
+        },
+        {
+          "code": 17,
+          "doc": "",
+          "name": "NoClaimableReward"
+        },
+        {
+          "code": 18,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 19,
+          "doc": "",
+          "name": "StakeAccountingMismatch"
+        },
+        {
+          "code": 20,
+          "doc": "",
+          "name": "InvoiceAlreadyRegistered"
+        }
+      ]
+    },
+    "timelock": {
+      "TimelockError": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "NotAdmin"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "TimeNotReached"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "ProposalNotFound"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "ProposalAlreadyExecuted"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "ProposalCancelled"
+        }
+      ]
+    },
+    "timelock-controller": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the authorized admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "eta does not satisfy the minimum delay (too soon).",
+          "name": "DelayTooShort"
+        },
+        {
+          "code": 5,
+          "doc": "Action cannot be executed before eta.",
+          "name": "NotYetExecutable"
+        },
+        {
+          "code": 6,
+          "doc": "No action found for the given id.",
+          "name": "ActionNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "Action has already been executed.",
+          "name": "AlreadyExecuted"
+        },
+        {
+          "code": 8,
+          "doc": "Action has been cancelled.",
+          "name": "ActionCancelled"
+        },
+        {
+          "code": 9,
+          "doc": "Minimum delay is invalid (zero).",
+          "name": "InvalidDelay"
+        },
+        {
+          "code": 10,
+          "doc": "eta is zero.",
+          "name": "InvalidEta"
+        }
+      ]
+    },
+    "transfer-restriction": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidDuration"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "TransferLocked"
+        }
+      ]
+    },
+    "treasury-management": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 5,
+          "doc": "amount must be strictly positive.",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 6,
+          "doc": "allocate requested more than the currently available balance (lifetime received minus lifetime allocated).",
+          "name": "InsufficientBalance"
+        },
+        {
+          "code": 7,
+          "doc": "purpose string must not be empty.",
+          "name": "InvalidPurpose"
+        },
+        {
+          "code": 8,
+          "doc": "Arithmetic overflow while updating a balance or count.",
+          "name": "Overflow"
+        },
+        {
+          "code": 9,
+          "doc": "Fee source is not on the approved allowlist.",
+          "name": "SourceNotApproved"
+        },
+        {
+          "code": 10,
+          "doc": "Fee receipt would exceed the source's configured cap.",
+          "name": "SourceCapExceeded"
+        },
+        {
+          "code": 11,
+          "doc": "Configured source cap must be strictly positive.",
+          "name": "InvalidCap"
+        },
+        {
+          "code": 12,
+          "doc": "A previous allocation is still within the configured cooldown.",
+          "name": "AllocationCooldownActive"
+        }
+      ]
+    },
+    "twap-oracle": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvalidPrice"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidWindow"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InsufficientObservations"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "Overflow"
+        }
+      ]
+    },
+    "underwriter-staking": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvoiceExists"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "CoverExceeded"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "InvoiceNotActive"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "StillActive"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "NoPosition"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "PremiumsPaid"
+        }
+      ]
+    },
+    "upgrade-proxy": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not the authorized admin.",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Caller is not a configured signer.",
+          "name": "NotSigner"
+        },
+        {
+          "code": 5,
+          "doc": "An upgrade proposal is already pending.",
+          "name": "ProposalPending"
+        },
+        {
+          "code": 6,
+          "doc": "No upgrade proposal exists.",
+          "name": "NoProposal"
+        },
+        {
+          "code": 7,
+          "doc": "Approval threshold not yet met.",
+          "name": "ThresholdNotMet"
+        },
+        {
+          "code": 8,
+          "doc": "Timelock delay has not elapsed yet.",
+          "name": "TimelockNotElapsed"
+        },
+        {
+          "code": 9,
+          "doc": "Proposal has already been executed.",
+          "name": "AlreadyExecuted"
+        },
+        {
+          "code": 10,
+          "doc": "Proposal has been cancelled.",
+          "name": "ProposalCancelled"
+        },
+        {
+          "code": 11,
+          "doc": "Proxy is frozen \u2014 all forwarding is halted.",
+          "name": "Frozen"
+        },
+        {
+          "code": 12,
+          "doc": "No logic address is set.",
+          "name": "LogicNotSet"
+        },
+        {
+          "code": 13,
+          "doc": "Signer has already approved.",
+          "name": "AlreadyApproved"
+        },
+        {
+          "code": 14,
+          "doc": "Threshold cannot exceed signer count.",
+          "name": "InvalidThreshold"
+        },
+        {
+          "code": 15,
+          "doc": "Minimum delay must be > 0.",
+          "name": "InvalidDelay"
+        },
+        {
+          "code": 16,
+          "doc": "New logic address is the zero address.",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 17,
+          "doc": "New logic is identical to current logic.",
+          "name": "SameLogic"
+        }
+      ]
+    },
+    "upgrade-registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Address is the zero address (all-zero 32-byte key).",
+          "name": "InvalidAddress"
+        },
+        {
+          "code": 4,
+          "doc": "Contract name is empty.",
+          "name": "InvalidName"
+        },
+        {
+          "code": 5,
+          "doc": "New version must be strictly greater than the current version on upgrade.",
+          "name": "VersionMustIncrease"
+        },
+        {
+          "code": 6,
+          "doc": "No contract is registered under the requested name.",
+          "name": "ContractNotFound"
+        }
+      ]
+    },
+    "waitlist": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "Contract has already been initialized.",
+          "name": "AlreadyInit"
+        },
+        {
+          "code": 2,
+          "doc": "Contract has not been initialized.",
+          "name": "NotInit"
+        },
+        {
+          "code": 3,
+          "doc": "Caller is not authorized (e.g. not admin).",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "Wallet is already on the waitlist.",
+          "name": "AlreadyOnWaitlist"
+        },
+        {
+          "code": 5,
+          "doc": "Wallet is not on the waitlist.",
+          "name": "NotOnWaitlist"
+        },
+        {
+          "code": 6,
+          "doc": "Wallet has already been approved.",
+          "name": "AlreadyApproved"
+        },
+        {
+          "code": 7,
+          "doc": "Invalid count for bulk approve (zero or exceeds queue size).",
+          "name": "InvalidCount"
+        },
+        {
+          "code": 8,
+          "doc": "Arithmetic overflow.",
+          "name": "Overflow"
+        },
+        {
+          "code": 9,
+          "doc": "Cross-contract call to the KYC whitelist failed.",
+          "name": "WhitelistCallFailed"
+        }
+      ]
+    },
+    "watchlist": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "WatchlistFull"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "AlreadyInWatchlist"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "NotInWatchlist"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "InvalidPagination"
+        }
+      ]
+    },
+    "yield-accrual": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidPosition"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "ArithmeticOverflow"
+        }
+      ]
+    },
+    "yield-booster": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "BoostAlreadyApplied"
+        }
+      ]
+    },
+    "yield-vesting": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "Unauthorized"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "VestNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "InvalidTrancheIndex"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "TimeNotReached"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "AlreadyClaimed"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "EmptyTranches"
+        },
+        {
+          "code": 9,
+          "doc": "",
+          "name": "InvalidAmount"
+        },
+        {
+          "code": 10,
+          "doc": "",
+          "name": "NoEligibleTranches"
+        },
+        {
+          "code": 11,
+          "doc": "",
+          "name": "InvalidTimestamp"
+        }
+      ]
+    }
+  }
+}

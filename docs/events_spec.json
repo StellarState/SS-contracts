@@ -1,0 +1,7915 @@
+{
+  "collisions": [
+    {
+      "emitters": [
+        "platform-pause::contract_registered",
+        "upgrade-registry::contract_registered"
+      ],
+      "payloads": [
+        "address.clone(), version",
+        "name.clone()"
+      ],
+      "topic": "ContractRegistered"
+    },
+    {
+      "emitters": [
+        "document-cid-registry::document_registered",
+        "ipfs_registry::register_document"
+      ],
+      "payloads": [
+        "cid.clone(), doc_type as u32",
+        "next_doc_id, ipfs_hash"
+      ],
+      "topic": "DocumentRegistered"
+    },
+    {
+      "emitters": [
+        "fee-treasury::collect_fee",
+        "fee-treasury::fee_collected"
+      ],
+      "payloads": [
+        "amount",
+        "fee_amount, splits.protocol_amount, splits.issuer_amount, splits.lp_pool_amount, timestamp"
+      ],
+      "topic": "FeeCollected"
+    },
+    {
+      "emitters": [
+        "invoice-co-investment-pool::pool_created",
+        "invoice-pool::pool_created"
+      ],
+      "payloads": [
+        "invoice_id.clone(), target_amount, min_contribution",
+        "invoice_ids.clone(), weights.clone()"
+      ],
+      "topic": "PoolCreated"
+    },
+    {
+      "emitters": [
+        "invoice-escrow::forfeit_deposit",
+        "invoice-escrow::lock_deposit",
+        "invoice-escrow::return_deposit"
+      ],
+      "payloads": [
+        "EarnestDepositForfeitedEvent { invoice_id: invoice_id.clone(), debtor: record.debtor, amount, beneficiary: beneficiary.clone(), total_forfeited: new_forfeited, }",
+        "EarnestDepositLockedEvent { invoice_id: invoice_id.clone(), debtor: debtor.clone(), amount, total_locked, }",
+        "EarnestDepositReturnedEvent { invoice_id: invoice_id.clone(), debtor: record.debtor, amount, total_locked: new_locked, }"
+      ],
+      "topic": "earnest"
+    },
+    {
+      "emitters": [
+        "accreditation-expiry::set_accreditation",
+        "accreditation-expiry::validate_investment"
+      ],
+      "payloads": [
+        "days_until_expiry",
+        "status.days_remaining"
+      ],
+      "topic": "expiring"
+    },
+    {
+      "emitters": [
+        "accreditation-registry::initialized",
+        "auditor-attestation::initialized",
+        "document-cid-registry::initialized",
+        "invoice-issuer-verification::initialized",
+        "invoice-metadata-registry::initialized",
+        "invoice-registry::initialized",
+        "payment-distributor::initialized",
+        "platform-pause::initialized",
+        "portfolio-snapshot::initialized",
+        "rate-auction::initialized",
+        "secondary-fee::initialized",
+        "secondary-trade-history::initialized",
+        "settlement-priority-queue::initialized",
+        "treasury-management::initialized",
+        "upgrade-registry::initialized"
+      ],
+      "payloads": [
+        "admin.clone()",
+        "admin.clone(), treasury.clone(), fee_bps"
+      ],
+      "topic": "initialized"
+    },
+    {
+      "emitters": [
+        "invoice-escrow::claim_coverage",
+        "invoice-escrow::record_invoice_deduction"
+      ],
+      "payloads": [
+        "InsuranceClaimedEvent { invoice_id: invoice_id.clone(), recipient: recipient.clone(), claim_amount, remaining_pool_balance: new_balance, }",
+        "InsuranceDeductedEvent { invoice_id: invoice_id.clone(), funding_target, deducted_amount: deduction, new_pool_balance: new_balance, }"
+      ],
+      "topic": "insurance"
+    },
+    {
+      "emitters": [
+        "invoice-escrow::invoice_registered",
+        "invoice-refund::invoice_registered"
+      ],
+      "payloads": [
+        "invoice_id, funding_threshold, expiry_timestamp",
+        "invoice_id.clone(), face_value, funding_target, yield_bps, deadline_ledger"
+      ],
+      "topic": "invoice_registered"
+    },
+    {
+      "emitters": [
+        "invoice-escrow::convert_to_base",
+        "invoice-escrow::set_currency_oracle",
+        "invoice-escrow::set_price"
+      ],
+      "payloads": [
+        "CurrencyConvertedEvent { foreign_currency: foreign_currency.clone(), foreign_amount, base_amount, conversion_price: price_data.price, }",
+        "OracleConfiguredEvent { currency, oracle, max_staleness_seconds: staleness, is_active: true, }",
+        "OraclePriceUpdatedEvent { currency, price, decimals, timestamp, }"
+      ],
+      "topic": "oracle"
+    },
+    {
+      "emitters": [
+        "invoice-escrow::paused_updated",
+        "invoice-token::paused_updated_event"
+      ],
+      "payloads": [
+        "old_paused, new_paused",
+        "old_value, new_value"
+      ],
+      "topic": "paused_updated"
+    },
+    {
+      "emitters": [
+        "invoice-escrow::platform_fee_updated",
+        "payment-distributor::platform_fee_updated"
+      ],
+      "payloads": [
+        "admin.clone(), tiers.clone()",
+        "old_fee_bps, new_fee_bps"
+      ],
+      "topic": "platform_fee_updated"
+    },
+    {
+      "emitters": [
+        "invoice-snapshot::snapshots_pruned",
+        "portfolio-snapshot::snapshots_pruned"
+      ],
+      "payloads": [
+        "invoice_id, pruned_count, remaining",
+        "removed"
+      ],
+      "topic": "snapshots_pruned"
+    }
+  ],
+  "events": [
+    {
+      "contract": "accreditation-expiry",
+      "data": [
+        {
+          "expr": "days_until_expiry",
+          "type": null
+        }
+      ],
+      "file": "contracts/accreditation-expiry/src/lib.rs",
+      "function": "set_accreditation",
+      "kind": "publish",
+      "topic": "expiring",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "accreditation-expiry",
+      "data": [
+        {
+          "expr": "status.days_remaining",
+          "type": null
+        }
+      ],
+      "file": "contracts/accreditation-expiry/src/lib.rs",
+      "function": "validate_investment",
+      "kind": "publish",
+      "topic": "expiring",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "accreditation-expiry",
+      "data": [],
+      "file": "contracts/accreditation-expiry/src/lib.rs",
+      "function": "revoke_accreditation",
+      "kind": "publish",
+      "topic": "revoked",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "accreditation-expiry",
+      "data": [
+        {
+          "expr": "expiry_timestamp",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/accreditation-expiry/src/lib.rs",
+      "function": "set_accreditation",
+      "kind": "publish",
+      "topic": "set_accr",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "accreditation-registry",
+      "data": [
+        {
+          "expr": "old_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "new_tier as u32",
+          "type": null
+        }
+      ],
+      "file": "contracts/accreditation-registry/src/events.rs",
+      "function": "accreditation_updated",
+      "kind": "publish",
+      "topic": "AccreditationUpdated",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "accreditation-registry",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/accreditation-registry/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "accreditation-renewal",
+      "data": [
+        {
+          "expr": "days_remaining",
+          "type": "u64"
+        },
+        {
+          "expr": "expiry_timestamp",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/accreditation-renewal/src/events.rs",
+      "function": "accreditation_renewal_reminder",
+      "kind": "publish",
+      "topic": "renew_rem",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "accreditation-renewal",
+      "data": [
+        {
+          "expr": "total",
+          "type": null
+        },
+        {
+          "expr": "completed_at",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/accreditation-renewal/src/events.rs",
+      "function": "reminder_sweep_completed",
+      "kind": "publish",
+      "topic": "swp_done",
+      "topics": [
+        {
+          "expr": "sweep_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "accreditation-renewal",
+      "data": [
+        {
+          "expr": "total",
+          "type": null
+        },
+        {
+          "expr": "started_at",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/accreditation-renewal/src/events.rs",
+      "function": "reminder_sweep_started",
+      "kind": "publish",
+      "topic": "swp_start",
+      "topics": [
+        {
+          "expr": "sweep_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "alert-subscription",
+      "data": [
+        {
+          "expr": "changed.clone()",
+          "type": "Vec<AlertPreference>"
+        }
+      ],
+      "file": "contracts/alert-subscription/src/events.rs",
+      "function": "alert_preference_updated",
+      "kind": "publish",
+      "topic": "AlertPreferenceUpdated",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "auditor-attestation",
+      "data": [
+        {
+          "expr": "doc_hash.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "verdict",
+          "type": "Verdict"
+        }
+      ],
+      "file": "contracts/auditor-attestation/src/events.rs",
+      "function": "attested",
+      "kind": "publish",
+      "topic": "attested",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "auditor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "auditor-attestation",
+      "data": [
+        {
+          "expr": "name_hash.clone()",
+          "type": "BytesN<32>"
+        }
+      ],
+      "file": "contracts/auditor-attestation/src/events.rs",
+      "function": "auditor_registered",
+      "kind": "publish",
+      "topic": "auditor_registered",
+      "topics": [
+        {
+          "expr": "auditor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "auditor-attestation",
+      "data": [
+        {
+          "expr": "revoked_at",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/auditor-attestation/src/events.rs",
+      "function": "auditor_revoked",
+      "kind": "publish",
+      "topic": "auditor_revoked",
+      "topics": [
+        {
+          "expr": "auditor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "auditor-attestation",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/auditor-attestation/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "auditor-attestation",
+      "data": [
+        {
+          "expr": "new_doc_hash.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "invalidated_count",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/auditor-attestation/src/events.rs",
+      "function": "invoice_doc_hash_updated",
+      "kind": "publish",
+      "topic": "invoice_doc_hash_updated",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "auto-invest",
+      "data": [],
+      "file": "contracts/auto-invest/src/events.rs",
+      "function": "auto_invest_disabled",
+      "kind": "publish",
+      "topic": "AutoInvestDisabled",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "auto-invest",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/auto-invest/src/events.rs",
+      "function": "auto_invest_executed",
+      "kind": "publish",
+      "topic": "AutoInvestExecuted",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "auto-invest",
+      "data": [
+        {
+          "expr": "max_amount",
+          "type": null
+        },
+        {
+          "expr": "budget",
+          "type": "i128"
+        },
+        {
+          "expr": "active",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/auto-invest/src/events.rs",
+      "function": "auto_invest_rule_updated",
+      "kind": "publish",
+      "topic": "AutoInvestRuleUpdated",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "batch-settlement",
+      "data": [
+        {
+          "expr": "count",
+          "type": "u32"
+        },
+        {
+          "expr": "summaries.clone()",
+          "type": "Vec<PerInvoiceSummary>"
+        }
+      ],
+      "file": "contracts/batch-settlement/src/events.rs",
+      "function": "batch_settlement_executed",
+      "kind": "publish",
+      "topic": "BatchSettlementExecuted",
+      "topics": [
+        {
+          "expr": "caller.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "bulk-listing",
+      "data": [
+        {
+          "expr": "listing_ids.clone()",
+          "type": "Vec<u32>"
+        },
+        {
+          "expr": "items.clone()",
+          "type": "Vec<BulkItem>"
+        },
+        {
+          "expr": "total_fee",
+          "type": null
+        }
+      ],
+      "file": "contracts/bulk-listing/src/events.rs",
+      "function": "bulk_listing_created",
+      "kind": "publish",
+      "topic": "BulkListingCreated",
+      "topics": [
+        {
+          "expr": "bulk_id",
+          "type": "u32"
+        },
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "categorisation-registry",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "sub_category.clone()",
+          "type": "String"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/categorisation-registry/src/events.rs",
+      "function": "category_registered",
+      "kind": "publish",
+      "topic": "CategoryRegistered",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "sector as u32",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "circuit-breaker",
+      "data": [
+        {
+          "expr": "value",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/circuit-breaker/src/lib.rs",
+      "function": "record_metric",
+      "kind": "publish",
+      "topic": "metric",
+      "topics": [
+        {
+          "expr": "metric_type",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "circuit-breaker",
+      "data": [],
+      "file": "contracts/circuit-breaker/src/lib.rs",
+      "function": "resume_operations",
+      "kind": "publish",
+      "topic": "resumed",
+      "topics": []
+    },
+    {
+      "contract": "circuit-breaker",
+      "data": [
+        {
+          "expr": "max_value",
+          "type": null
+        }
+      ],
+      "file": "contracts/circuit-breaker/src/lib.rs",
+      "function": "set_threshold",
+      "kind": "publish",
+      "topic": "set_thr",
+      "topics": [
+        {
+          "expr": "metric_type",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "circuit-breaker",
+      "data": [
+        {
+          "expr": "threshold",
+          "type": null
+        },
+        {
+          "expr": "observed",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/circuit-breaker/src/lib.rs",
+      "function": "trip_circuit_breaker",
+      "kind": "publish",
+      "topic": "tripped",
+      "topics": [
+        {
+          "expr": "metric_type",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "collateral",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/collateral/src/events.rs",
+      "function": "collateral_deposited",
+      "kind": "publish",
+      "topic": "CollateralDeposited",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "collateral",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/collateral/src/events.rs",
+      "function": "collateral_forfeited",
+      "kind": "publish",
+      "topic": "CollateralForfeited",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "collateral",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/collateral/src/events.rs",
+      "function": "collateral_released",
+      "kind": "publish",
+      "topic": "CollateralReleased",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "credit-scoring",
+      "data": [
+        {
+          "expr": "old_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "new_tier as u32",
+          "type": null
+        }
+      ],
+      "file": "contracts/credit-scoring/src/events.rs",
+      "function": "credit_score_updated",
+      "kind": "publish",
+      "topic": "CreditScoreUpdated",
+      "topics": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "credit-scoring",
+      "data": [
+        {
+          "expr": "renewed_by.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/credit-scoring/src/events.rs",
+      "function": "downgrade_cancelled",
+      "kind": "publish",
+      "topic": "cancelled",
+      "topics": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "credit-scoring",
+      "data": [
+        {
+          "expr": "current_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "proposed_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "execute_after_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/credit-scoring/src/events.rs",
+      "function": "downgrade_proposed",
+      "kind": "publish",
+      "topic": "proposed",
+      "topics": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "debtor-exposure-cap",
+      "data": [
+        {
+          "expr": "outstanding",
+          "type": "i128"
+        },
+        {
+          "expr": "cap",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/debtor-exposure-cap/src/events.rs",
+      "function": "debtor_cap_hit",
+      "kind": "publish",
+      "topic": "debtor_cap_hit",
+      "topics": [
+        {
+          "expr": "debtor_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "debtor-exposure-cap",
+      "data": [
+        {
+          "expr": "cap",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/debtor-exposure-cap/src/events.rs",
+      "function": "debtor_cap_set",
+      "kind": "publish",
+      "topic": "debtor_cap_set",
+      "topics": [
+        {
+          "expr": "debtor_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "debtor-registry",
+      "data": [
+        {
+          "expr": "status",
+          "type": "DebtorStatus"
+        },
+        {
+          "expr": "reason_hash",
+          "type": "BytesN<32>"
+        }
+      ],
+      "file": "contracts/debtor-registry/src/lib.rs",
+      "function": "set_debtor_status",
+      "kind": "publish",
+      "topic": "debtor_status_changed",
+      "topics": [
+        {
+          "expr": "debtor_hash",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "default-resolution",
+      "data": [
+        {
+          "expr": "collateral_amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/default-resolution/src/lib.rs",
+      "function": "declare_default",
+      "kind": "publish",
+      "topic": "defaulted",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "default-resolution",
+      "data": [
+        {
+          "expr": "holder_share",
+          "type": null
+        }
+      ],
+      "file": "contracts/default-resolution/src/lib.rs",
+      "function": "distribute_recovery",
+      "kind": "publish",
+      "topic": "distr",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        },
+        {
+          "expr": "holder.address.clone()",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "default-resolution",
+      "data": [
+        {
+          "expr": "recovery_amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/default-resolution/src/lib.rs",
+      "function": "distribute_recovery",
+      "kind": "publish",
+      "topic": "recovered",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "default-resolution",
+      "data": [
+        {
+          "expr": "haircut_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/default-resolution/src/lib.rs",
+      "function": "propose_restructuring",
+      "kind": "publish",
+      "topic": "restr_p",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "default-resolution",
+      "data": [
+        {
+          "expr": "approve",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/default-resolution/src/lib.rs",
+      "function": "vote_restructuring",
+      "kind": "publish",
+      "topic": "restr_v",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        },
+        {
+          "expr": "voter",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "dividend-reinvestment",
+      "data": [
+        {
+          "expr": "payout_amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/dividend-reinvestment/src/lib.rs",
+      "function": "execute_reinvestment",
+      "kind": "publish",
+      "topic": "ReinvestmentExecuted",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "id.clone()",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "document-cid-registry",
+      "data": [
+        {
+          "expr": "cid.clone()",
+          "type": "String"
+        },
+        {
+          "expr": "doc_type as u32",
+          "type": null
+        }
+      ],
+      "file": "contracts/document-cid-registry/src/events.rs",
+      "function": "document_registered",
+      "kind": "publish",
+      "topic": "DocumentRegistered",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "document-cid-registry",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "soroban_sdk::Address"
+        }
+      ],
+      "file": "contracts/document-cid-registry/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "early-repayment",
+      "data": [
+        {
+          "expr": "quote.penalty",
+          "type": null
+        },
+        {
+          "expr": "quote.investor_payout",
+          "type": null
+        }
+      ],
+      "file": "contracts/early-repayment/src/lib.rs",
+      "function": "early_repay",
+      "kind": "publish",
+      "topic": "EarlyRepaymentExecuted",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "escape-hatch",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "share",
+          "type": null
+        }
+      ],
+      "file": "contracts/escape-hatch/src/lib.rs",
+      "function": "escape_withdraw",
+      "kind": "publish",
+      "topic": "escape_withdrawn",
+      "topics": [
+        {
+          "expr": "investor",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "exit-fee-schedule",
+      "data": [
+        {
+          "expr": "investor",
+          "type": "Address"
+        },
+        {
+          "expr": "fee",
+          "type": null
+        }
+      ],
+      "file": "contracts/exit-fee-schedule/src/lib.rs",
+      "function": "withdraw_commitment",
+      "kind": "publish",
+      "topic": "exit_fee_charged",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "fee-config",
+      "data": [
+        {
+          "expr": "old_min",
+          "type": "u32"
+        },
+        {
+          "expr": "old_max",
+          "type": "u32"
+        },
+        {
+          "expr": "new_min",
+          "type": "u32"
+        },
+        {
+          "expr": "new_max",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/fee-config/src/events.rs",
+      "function": "bounds_updated",
+      "kind": "publish",
+      "topic": "BoundsUpdated",
+      "topics": []
+    },
+    {
+      "contract": "fee-config",
+      "data": [
+        {
+          "expr": "old_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "new_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/fee-config/src/events.rs",
+      "function": "fee_updated",
+      "kind": "publish",
+      "topic": "FeeUpdated",
+      "topics": [
+        {
+          "expr": "fee_type as u32",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "fee-discount",
+      "data": [
+        {
+          "expr": "tier as u32",
+          "type": null
+        },
+        {
+          "expr": "original_fee",
+          "type": "i128"
+        },
+        {
+          "expr": "discount_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "final_fee",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/fee-discount/src/events.rs",
+      "function": "fee_discount_applied",
+      "kind": "publish",
+      "topic": "FeeDiscountApplied",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "fee-treasury",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/fee-treasury/src/lib.rs",
+      "function": "collect_fee",
+      "kind": "publish",
+      "topic": "FeeCollected",
+      "topics": [
+        {
+          "expr": "source",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "fee-treasury",
+      "data": [
+        {
+          "expr": "fee_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "splits.protocol_amount",
+          "type": null
+        },
+        {
+          "expr": "splits.issuer_amount",
+          "type": null
+        },
+        {
+          "expr": "splits.lp_pool_amount",
+          "type": null
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/fee-treasury/src/events.rs",
+      "function": "fee_collected",
+      "kind": "publish",
+      "topic": "FeeCollected",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "fee-treasury",
+      "data": [
+        {
+          "expr": "recipients",
+          "type": "Vec<Address>"
+        },
+        {
+          "expr": "amounts",
+          "type": "Vec<i128>"
+        },
+        {
+          "expr": "total",
+          "type": null
+        }
+      ],
+      "file": "contracts/fee-treasury/src/lib.rs",
+      "function": "distribute",
+      "kind": "publish",
+      "topic": "FeeDistributed",
+      "topics": [
+        {
+          "expr": "epoch",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "fee-treasury",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/fee-treasury/src/events.rs",
+      "function": "fee_withdrawn",
+      "kind": "publish",
+      "topic": "FeeWithdrawn",
+      "topics": [
+        {
+          "expr": "recipient.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "fee-treasury",
+      "data": [
+        {
+          "expr": "protocol_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "issuer_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "lp_pool_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/fee-treasury/src/events.rs",
+      "function": "split_ratios_updated",
+      "kind": "publish",
+      "topic": "SplitRatiosUpdated",
+      "topics": []
+    },
+    {
+      "contract": "fraud-registry",
+      "data": [
+        {
+          "expr": "invoice.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "resolver.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "outcome",
+          "type": "u32"
+        },
+        {
+          "expr": "notes.clone()",
+          "type": "String"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/fraud-registry/src/events.rs",
+      "function": "fraud_report_resolved",
+      "kind": "publish",
+      "topic": "ReportResolved",
+      "topics": [
+        {
+          "expr": "report_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "fraud-registry",
+      "data": [
+        {
+          "expr": "invoice.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "reporter.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "reason.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "detail.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/fraud-registry/src/events.rs",
+      "function": "fraud_report_submitted",
+      "kind": "publish",
+      "topic": "ReportSubmitted",
+      "topics": [
+        {
+          "expr": "report_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "funding_threshold",
+      "data": [
+        {
+          "expr": "invoice.current_funding",
+          "type": null
+        }
+      ],
+      "file": "contracts/funding_threshold/src/lib.rs",
+      "function": "check_funding_threshold",
+      "kind": "publish",
+      "topic": "FundingSuccess",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "funding_threshold",
+      "data": [
+        {
+          "expr": "invoice.target_amount",
+          "type": null
+        },
+        {
+          "expr": "invoice.min_funding_amount",
+          "type": null
+        },
+        {
+          "expr": "invoice.current_funding",
+          "type": null
+        }
+      ],
+      "file": "contracts/funding_threshold/src/lib.rs",
+      "function": "check_funding_threshold",
+      "kind": "publish",
+      "topic": "FundingThresholdMissed",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "funding_threshold",
+      "data": [
+        {
+          "expr": "investment.investor.clone()",
+          "type": null
+        },
+        {
+          "expr": "investment.amount",
+          "type": null
+        }
+      ],
+      "file": "contracts/funding_threshold/src/lib.rs",
+      "function": "check_funding_threshold",
+      "kind": "publish",
+      "topic": "Refund",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "grace-interest",
+      "data": [
+        {
+          "expr": "amount",
+          "type": null
+        },
+        {
+          "expr": "invoice.accrued",
+          "type": null
+        }
+      ],
+      "file": "contracts/grace-interest/src/lib.rs",
+      "function": "accrue_interest",
+      "kind": "publish",
+      "topic": "InterestAccrued",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "interest-rate-oracle",
+      "data": [
+        {
+          "expr": "rate_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/interest-rate-oracle/src/lib.rs",
+      "function": "set_rate",
+      "kind": "publish",
+      "topic": "rate",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "investment-limit",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/investment-limit/src/lib.rs",
+      "function": "invest",
+      "kind": "publish",
+      "topic": "invest",
+      "topics": [
+        {
+          "expr": "investor",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/lib.rs",
+      "function": "emit_auto_invest_notification",
+      "kind": "publish",
+      "topic": "auto_invest",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "status",
+          "type": "Symbol"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/lib.rs",
+      "function": "emit_kyc_notification",
+      "kind": "publish",
+      "topic": "kyc",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "external_ref.clone()",
+          "type": "String"
+        },
+        {
+          "expr": "receipt_hash.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "delivered_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/events.rs",
+      "function": "notification_delivered",
+      "kind": "publish",
+      "topic": "notification_delivered",
+      "topics": [
+        {
+          "expr": "notification_id",
+          "type": "u64"
+        },
+        {
+          "expr": "provider.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "retry_count",
+          "type": "u32"
+        },
+        {
+          "expr": "next_retry_ledger",
+          "type": "u32"
+        },
+        {
+          "expr": "reason.clone()",
+          "type": "Symbol"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/events.rs",
+      "function": "notification_delivery_failed",
+      "kind": "publish",
+      "topic": "notification_delivery_failed",
+      "topics": [
+        {
+          "expr": "notification_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "expired_at_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/events.rs",
+      "function": "notification_expired",
+      "kind": "publish",
+      "topic": "notification_expired",
+      "topics": [
+        {
+          "expr": "notification_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "notification_type.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "expires_at_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/events.rs",
+      "function": "notification_queued",
+      "kind": "publish",
+      "topic": "notification_queued",
+      "topics": [
+        {
+          "expr": "notification_id",
+          "type": "u64"
+        },
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "retry_count",
+          "type": "u32"
+        },
+        {
+          "expr": "reason.clone()",
+          "type": "Symbol"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/events.rs",
+      "function": "notification_retry_exhausted",
+      "kind": "publish",
+      "topic": "notification_retry_exhausted",
+      "topics": [
+        {
+          "expr": "notification_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "investor-notifications",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/investor-notifications/src/lib.rs",
+      "function": "emit_settlement_notification",
+      "kind": "publish",
+      "topic": "settlement",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "investor-portfolio-health",
+      "data": [
+        {
+          "expr": "old_score",
+          "type": "u32"
+        },
+        {
+          "expr": "new_score",
+          "type": "u32"
+        },
+        {
+          "expr": "computed_at",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/investor-portfolio-health/src/events.rs",
+      "function": "health_score_updated",
+      "kind": "publish",
+      "topic": "HealthScoreUpdated",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "investor-scoring",
+      "data": [
+        {
+          "expr": "authorized",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/investor-scoring/src/events.rs",
+      "function": "authorized_caller_updated",
+      "kind": "publish",
+      "topic": "AuthorizedCallerUpdated",
+      "topics": [
+        {
+          "expr": "caller.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "investor-scoring",
+      "data": [
+        {
+          "expr": "old_score",
+          "type": "u32"
+        },
+        {
+          "expr": "new_score",
+          "type": "u32"
+        },
+        {
+          "expr": "tier as u32",
+          "type": null
+        }
+      ],
+      "file": "contracts/investor-scoring/src/events.rs",
+      "function": "score_updated",
+      "kind": "publish",
+      "topic": "ScoreUpdated",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "investor-scoring",
+      "data": [
+        {
+          "expr": "silver",
+          "type": "u32"
+        },
+        {
+          "expr": "gold",
+          "type": "u32"
+        },
+        {
+          "expr": "platinum",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/investor-scoring/src/events.rs",
+      "function": "tier_thresholds_updated",
+      "kind": "publish",
+      "topic": "TierThresholdsUpdated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-amendment",
+      "data": [
+        {
+          "expr": "amendment_id",
+          "type": "u32"
+        },
+        {
+          "expr": "field.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "new_value",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-amendment/src/events.rs",
+      "function": "amendment_executed",
+      "kind": "publish",
+      "topic": "AmendmentExecuted",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-amendment",
+      "data": [
+        {
+          "expr": "amendment_id",
+          "type": "u32"
+        },
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "field.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "new_value",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-amendment/src/events.rs",
+      "function": "amendment_proposed",
+      "kind": "publish",
+      "topic": "AmendmentProposed",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-amendment",
+      "data": [
+        {
+          "expr": "amendment_id",
+          "type": "u32"
+        },
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-amendment/src/events.rs",
+      "function": "amendment_revoked",
+      "kind": "publish",
+      "topic": "AmendmentRevoked",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-assignment",
+      "data": [
+        {
+          "expr": "data",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-assignment/src/lib.rs",
+      "function": "get_pending",
+      "kind": "publish",
+      "topic": "<Symbol::new(env, name)>",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-auto-rollover",
+      "data": [
+        {
+          "expr": "target_invoice_id.clone()",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-auto-rollover/src/events.rs",
+      "function": "rollover_executed",
+      "kind": "publish",
+      "topic": "RolloverExecuted",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "source_invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-auto-rollover",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-auto-rollover/src/events.rs",
+      "function": "rollover_no_match",
+      "kind": "publish",
+      "topic": "RolloverNoMatch",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "source_invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment",
+      "data": [
+        {
+          "expr": "total_returned",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-co-investment/src/events.rs",
+      "function": "syndicate_cancelled",
+      "kind": "publish",
+      "topic": "SyndicateCancelled",
+      "topics": [
+        {
+          "expr": "syndicate_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "lead_investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "target_amount",
+          "type": null
+        },
+        {
+          "expr": "funding_deadline",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-co-investment/src/events.rs",
+      "function": "syndicate_created",
+      "kind": "publish",
+      "topic": "SyndicateCreated",
+      "topics": [
+        {
+          "expr": "syndicate_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "total_raised",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-co-investment/src/events.rs",
+      "function": "syndicate_executed",
+      "kind": "publish",
+      "topic": "SyndicateExecuted",
+      "topics": [
+        {
+          "expr": "syndicate_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "total_raised",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-co-investment/src/events.rs",
+      "function": "syndicate_joined",
+      "kind": "publish",
+      "topic": "SyndicateJoined",
+      "topics": [
+        {
+          "expr": "syndicate_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment-pool",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "target_amount",
+          "type": null
+        },
+        {
+          "expr": "min_contribution",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-co-investment-pool/src/events.rs",
+      "function": "pool_created",
+      "kind": "publish",
+      "topic": "PoolCreated",
+      "topics": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment-pool",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-co-investment-pool/src/events.rs",
+      "function": "pool_executed",
+      "kind": "publish",
+      "topic": "PoolExecuted",
+      "topics": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment-pool",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-co-investment-pool/src/events.rs",
+      "function": "pool_exited",
+      "kind": "publish",
+      "topic": "PoolExited",
+      "topics": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-co-investment-pool",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "total_raised",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-co-investment-pool/src/events.rs",
+      "function": "pool_joined",
+      "kind": "publish",
+      "topic": "PoolJoined",
+      "topics": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "data",
+          "type": "Val"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "emit_event",
+      "kind": "publish",
+      "topic": "<full_topics>",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "raiser.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "raised_at",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "dispute_raised",
+      "kind": "publish",
+      "topic": "DisputeRaised",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "favour",
+          "type": "Symbol"
+        },
+        {
+          "expr": "timed_out",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "dispute_resolved",
+      "kind": "publish",
+      "topic": "DisputeResolved",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "due_dt",
+          "type": "u64"
+        },
+        {
+          "expr": "grace_period_seconds",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "grace_period_expired",
+      "kind": "publish",
+      "topic": "GracePeriodExpired",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "requested",
+          "type": "i128"
+        },
+        {
+          "expr": "accepted",
+          "type": "i128"
+        },
+        {
+          "expr": "returned",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "partial_fill_executed",
+      "kind": "publish",
+      "topic": "PartialFillExecuted",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "min_threshold",
+          "type": null
+        },
+        {
+          "expr": "total_raised",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "threshold_reached",
+      "kind": "publish",
+      "topic": "ThresholdReached",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "strategy as u32",
+          "type": null
+        },
+        {
+          "expr": "total_allocated",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "allocation_applied",
+      "kind": "publish",
+      "topic": "allocation_applied",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "min_yield_bps",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/lib.rs",
+      "function": "trigger_auto_invest",
+      "kind": "publish",
+      "topic": "auto_inv",
+      "topics": [
+        {
+          "expr": "investor",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "category as u32",
+          "type": null
+        },
+        {
+          "expr": "fee_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "category_fee_updated",
+      "kind": "publish",
+      "topic": "category_fee_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "currency.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "base_amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "currency_invested",
+      "kind": "publish",
+      "topic": "currency_invested",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "max_age_secs",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "currency_max_age_set",
+      "kind": "publish",
+      "topic": "currency_max_age_set",
+      "topics": [
+        {
+          "expr": "currency.clone()",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "soroban_sdk::BytesN<32>"
+        },
+        {
+          "expr": "old_deadline_ledger",
+          "type": "u32"
+        },
+        {
+          "expr": "new_deadline_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "deadline_extended",
+      "kind": "publish",
+      "topic": "deadline_extended",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "had_previous_distributor",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "payment_distributor_updated",
+      "kind": "publish",
+      "topic": "distributor_updated",
+      "topics": [
+        {
+          "expr": "new_distributor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "discount_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "original_face",
+          "type": "i128"
+        },
+        {
+          "expr": "effective_face",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "early_settlement_applied",
+      "kind": "publish",
+      "topic": "early_settlement_applied",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "EarnestDepositForfeitedEvent { invoice_id: invoice_id.clone(), debtor: record.debtor, amount, beneficiary: beneficiary.clone(), total_forfeited: new_forfeited, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/earnest_deposit.rs",
+      "function": "forfeit_deposit",
+      "kind": "publish",
+      "topic": "earnest",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"forfeited\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "EarnestDepositLockedEvent { invoice_id: invoice_id.clone(), debtor: debtor.clone(), amount, total_locked, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/earnest_deposit.rs",
+      "function": "lock_deposit",
+      "kind": "publish",
+      "topic": "earnest",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"locked\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "EarnestDepositReturnedEvent { invoice_id: invoice_id.clone(), debtor: record.debtor, amount, total_locked: new_locked, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/earnest_deposit.rs",
+      "function": "return_deposit",
+      "kind": "publish",
+      "topic": "earnest",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"returned\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "on_time_bonus_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/lib.rs",
+      "function": "release_escrow_with_bonus",
+      "kind": "publish",
+      "topic": "esc_bonus",
+      "topics": [
+        {
+          "expr": "inv_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "seller",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "escrow_cancelled",
+      "kind": "publish",
+      "topic": "escrow_cancelled",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "escrow_cleaned_up",
+      "kind": "publish",
+      "topic": "escrow_cleaned",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "seller",
+          "type": "Address"
+        },
+        {
+          "expr": "debtor",
+          "type": "Address"
+        },
+        {
+          "expr": "face_value",
+          "type": "i128"
+        },
+        {
+          "expr": "purchase_price",
+          "type": "i128"
+        },
+        {
+          "expr": "due_dt",
+          "type": "u64"
+        },
+        {
+          "expr": "token",
+          "type": null
+        },
+        {
+          "expr": "inv_token",
+          "type": "Address"
+        },
+        {
+          "expr": "commitment",
+          "type": "soroban_sdk::BytesN<32>"
+        },
+        {
+          "expr": "funding_milestone",
+          "type": "Option<i128>"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "escrow_created",
+      "kind": "publish",
+      "topic": "escrow_created",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "buyer",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "nonce",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "escrow_funded_signed",
+      "kind": "publish",
+      "topic": "escrow_fund_sig",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "funder",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "funded_amt",
+          "type": "i128"
+        },
+        {
+          "expr": "purchase_price",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "escrow_funded",
+      "kind": "publish",
+      "topic": "escrow_funded",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "escrow_refunded",
+      "kind": "publish",
+      "topic": "escrow_refunded",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "status as u32",
+          "type": null
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "escrow_status_changed",
+      "kind": "publish",
+      "topic": "escrow_status_changed",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "fee_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "treasury.clone()",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "fee_collected",
+      "kind": "publish",
+      "topic": "fee_collected",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "total_raised",
+          "type": null
+        },
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "funding_finalised",
+      "kind": "publish",
+      "topic": "funding_finalised",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "min_threshold",
+          "type": null
+        },
+        {
+          "expr": "max_threshold",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "funding_thresholds_set",
+      "kind": "publish",
+      "topic": "funding_thresholds_set",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "old_seconds",
+          "type": "u64"
+        },
+        {
+          "expr": "new_seconds",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "grace_period_updated",
+      "kind": "publish",
+      "topic": "grace_period_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "milestone_count",
+          "type": null
+        },
+        {
+          "expr": "final_due_ts",
+          "type": "u64"
+        },
+        {
+          "expr": "total_amount",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "installment_schedule_set",
+      "kind": "publish",
+      "topic": "installment_schedule_set",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "index",
+          "type": "u32"
+        },
+        {
+          "expr": "cumulative_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "paid_amt",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "installment_settled",
+      "kind": "publish",
+      "topic": "installment_settled",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "InsuranceClaimedEvent { invoice_id: invoice_id.clone(), recipient: recipient.clone(), claim_amount, remaining_pool_balance: new_balance, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/insurance_pool.rs",
+      "function": "claim_coverage",
+      "kind": "publish",
+      "topic": "insurance",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"claimed\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "InsuranceDeductedEvent { invoice_id: invoice_id.clone(), funding_target, deducted_amount: deduction, new_pool_balance: new_balance, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/insurance_pool.rs",
+      "function": "record_invoice_deduction",
+      "kind": "publish",
+      "topic": "insurance",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"deducted\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "amount_refunded",
+          "type": "i128"
+        },
+        {
+          "expr": "remaining_position",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "investment_partially_refunded",
+      "kind": "publish",
+      "topic": "investment_partially_refunded",
+      "topics": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "soroban_sdk::BytesN<32>"
+        },
+        {
+          "expr": "amount_refunded",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "investment_refunded",
+      "kind": "publish",
+      "topic": "investment_refunded",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "additional_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "new_total_position",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "investment_topped_up",
+      "kind": "publish",
+      "topic": "investment_topped_up",
+      "topics": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "invoice_cancelled",
+      "kind": "publish",
+      "topic": "invoice_cancelled",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "soroban_sdk::BytesN<32>"
+        },
+        {
+          "expr": "face_value",
+          "type": "i128"
+        },
+        {
+          "expr": "funding_target",
+          "type": "i128"
+        },
+        {
+          "expr": "yield_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "deadline_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "invoice_registered",
+      "kind": "publish",
+      "topic": "invoice_registered",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "count",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "max_investors_updated",
+      "kind": "publish",
+      "topic": "max_investors_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "CurrencyConvertedEvent { foreign_currency: foreign_currency.clone(), foreign_amount, base_amount, conversion_price: price_data.price, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/oracle_adapter.rs",
+      "function": "convert_to_base",
+      "kind": "publish",
+      "topic": "oracle",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"converted\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "OracleConfiguredEvent { currency, oracle, max_staleness_seconds: staleness, is_active: true, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/oracle_adapter.rs",
+      "function": "set_currency_oracle",
+      "kind": "publish",
+      "topic": "oracle",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"configured\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "OraclePriceUpdatedEvent { currency, price, decimals, timestamp, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/oracle_adapter.rs",
+      "function": "set_price",
+      "kind": "publish",
+      "topic": "oracle",
+      "topics": [
+        {
+          "expr": "Symbol::new(env, \"price_updated\")",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "proposal.param as u32",
+          "type": null
+        },
+        {
+          "expr": "proposal.new_value",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "param_change_executed",
+      "kind": "publish",
+      "topic": "param_change_executed",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "proposal.param as u32",
+          "type": null
+        },
+        {
+          "expr": "proposal.new_value",
+          "type": null
+        },
+        {
+          "expr": "proposal.proposed_at",
+          "type": null
+        },
+        {
+          "expr": "proposal.timelock_secs",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "param_change_proposed",
+      "kind": "publish",
+      "topic": "param_change_proposed",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "old_paused",
+          "type": "bool"
+        },
+        {
+          "expr": "new_paused",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "paused_updated",
+      "kind": "publish",
+      "topic": "paused_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "payer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "ledger_timestamp",
+          "type": "u64"
+        },
+        {
+          "expr": "sequence",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "payment_receipt_created",
+      "kind": "publish",
+      "topic": "payment_receipt_created",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "platform_fee",
+          "type": "i128"
+        },
+        {
+          "expr": "investor_amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "payment_settled",
+      "kind": "publish",
+      "topic": "payment_settled",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "inv_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "penalty_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "total_fee",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "penalty_interest_charged",
+      "kind": "publish",
+      "topic": "penalty_interest_charged",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "old_fee_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "new_fee_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "platform_fee_updated",
+      "kind": "publish",
+      "topic": "platform_fee_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "position_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "price",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "position_transferred",
+      "kind": "publish",
+      "topic": "position_transferred",
+      "topics": [
+        {
+          "expr": "from.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "to.clone()",
+          "type": null
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "approved_pool_version",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/lib.rs",
+      "function": "bind_pool_rebalance",
+      "kind": "publish",
+      "topic": "rebal_ver",
+      "topics": [
+        {
+          "expr": "pool_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "approver",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "settlement_approved",
+      "kind": "publish",
+      "topic": "settlement_approved",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "soroban_sdk::BytesN<32>"
+        },
+        {
+          "expr": "payout_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "yield_earned",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "settlement_paid",
+      "kind": "publish",
+      "topic": "settlement_paid",
+      "topics": []
+    },
+    {
+      "contract": "invoice-escrow",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "proposer",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-escrow/src/events.rs",
+      "function": "settlement_proposed",
+      "kind": "publish",
+      "topic": "settlement_proposed",
+      "topics": []
+    },
+    {
+      "contract": "invoice-extension",
+      "data": [
+        {
+          "expr": "proposal_id",
+          "type": "u64"
+        },
+        {
+          "expr": "old_maturity",
+          "type": null
+        },
+        {
+          "expr": "invoice.maturity",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-extension/src/lib.rs",
+      "function": "execute_extension",
+      "kind": "publish",
+      "topic": "ExtensionExecuted",
+      "topics": [
+        {
+          "expr": "proposal.invoice_id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-extension",
+      "data": [
+        {
+          "expr": "proposal_id",
+          "type": null
+        },
+        {
+          "expr": "invoice.maturity",
+          "type": null
+        },
+        {
+          "expr": "new_maturity",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-extension/src/lib.rs",
+      "function": "propose_extension",
+      "kind": "publish",
+      "topic": "ExtensionProposed",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-extension",
+      "data": [
+        {
+          "expr": "voter",
+          "type": "Address"
+        },
+        {
+          "expr": "support",
+          "type": "bool"
+        },
+        {
+          "expr": "weight",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-extension/src/lib.rs",
+      "function": "vote_extension",
+      "kind": "publish",
+      "topic": "ExtensionVoteCast",
+      "topics": [
+        {
+          "expr": "proposal_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-greylisting",
+      "data": [],
+      "file": "contracts/invoice-greylisting/src/events.rs",
+      "function": "greylist_cleared",
+      "kind": "publish",
+      "topic": "GreylistCleared",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-greylisting",
+      "data": [
+        {
+          "expr": "reason.clone()",
+          "type": "String"
+        },
+        {
+          "expr": "duration_seconds",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-greylisting/src/events.rs",
+      "function": "invoice_greylisted",
+      "kind": "publish",
+      "topic": "InvoiceGreylisted",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-hardship-extension",
+      "data": [
+        {
+          "expr": "additional_days",
+          "type": "u32"
+        },
+        {
+          "expr": "reason.clone()",
+          "type": "String"
+        }
+      ],
+      "file": "contracts/invoice-hardship-extension/src/events.rs",
+      "function": "hardship_extension_granted",
+      "kind": "publish",
+      "topic": "HardshipExtensionGranted",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-impact-reporting",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "metrics_hash.clone()",
+          "type": null
+        },
+        {
+          "expr": "report_type as u32",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-impact-reporting/src/events.rs",
+      "function": "impact_report_submitted",
+      "kind": "publish",
+      "topic": "ImpactReportSubmitted",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-impact-reporting",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-impact-reporting/src/events.rs",
+      "function": "impact_report_verified",
+      "kind": "publish",
+      "topic": "ImpactReportVerified",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-insurance",
+      "data": [
+        {
+          "expr": "payout",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-insurance/src/events.rs",
+      "function": "insurance_payout_triggered",
+      "kind": "publish",
+      "topic": "InsurancePayoutTriggered",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-insurance",
+      "data": [
+        {
+          "expr": "coverage_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "premium",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-insurance/src/events.rs",
+      "function": "insurance_purchased",
+      "kind": "publish",
+      "topic": "InsurancePurchased",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-issuer-verification",
+      "data": [
+        {
+          "expr": "tier as u32",
+          "type": null
+        },
+        {
+          "expr": "expiry_timestamp",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-issuer-verification/src/events.rs",
+      "function": "verification_granted",
+      "kind": "publish",
+      "topic": "VerificationGranted",
+      "topics": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-issuer-verification",
+      "data": [],
+      "file": "contracts/invoice-issuer-verification/src/events.rs",
+      "function": "verification_revoked",
+      "kind": "publish",
+      "topic": "VerificationRevoked",
+      "topics": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-issuer-verification",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-issuer-verification/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "invoice-maturity",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "maturity_timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-maturity/src/events.rs",
+      "function": "maturity_reached",
+      "kind": "publish",
+      "topic": "maturity_reached",
+      "topics": []
+    },
+    {
+      "contract": "invoice-maturity",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "maturity_timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-maturity/src/events.rs",
+      "function": "maturity_set",
+      "kind": "publish",
+      "topic": "maturity_set",
+      "topics": []
+    },
+    {
+      "contract": "invoice-maturity",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "triggered_at",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-maturity/src/events.rs",
+      "function": "settlement_triggered",
+      "kind": "publish",
+      "topic": "settlement_triggered",
+      "topics": []
+    },
+    {
+      "contract": "invoice-metadata-registry",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-metadata-registry/src/events.rs",
+      "function": "invoice_registered",
+      "kind": "publish",
+      "topic": "InvoiceRegistered",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-metadata-registry",
+      "data": [
+        {
+          "expr": "old_status as u32",
+          "type": null
+        },
+        {
+          "expr": "new_status as u32",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-metadata-registry/src/events.rs",
+      "function": "invoice_status_updated",
+      "kind": "publish",
+      "topic": "InvoiceStatusUpdated",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-metadata-registry",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-metadata-registry/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "invoice-metadata-registry",
+      "data": [
+        {
+          "expr": "old_revision",
+          "type": "u32"
+        },
+        {
+          "expr": "new_revision",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-metadata-registry/src/events.rs",
+      "function": "metadata_updated",
+      "kind": "publish",
+      "topic": "metadata_updated",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-milestone",
+      "data": [
+        {
+          "expr": "milestone_index",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-milestone/src/events.rs",
+      "function": "milestone_verified",
+      "kind": "publish",
+      "topic": "MilestoneVerified",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-milestone",
+      "data": [
+        {
+          "expr": "milestone_index",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-milestone/src/events.rs",
+      "function": "tranche_disbursed",
+      "kind": "publish",
+      "topic": "TrancheDisbursed",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-milestone",
+      "data": [
+        {
+          "expr": "milestone_index",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-milestone/src/events.rs",
+      "function": "evidence_expired",
+      "kind": "publish",
+      "topic": "evidence_expired",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-milestone",
+      "data": [
+        {
+          "expr": "milestone_index",
+          "type": null
+        },
+        {
+          "expr": "evidence_hash.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "expiry_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-milestone/src/events.rs",
+      "function": "evidence_renewed",
+      "kind": "publish",
+      "topic": "evidence_renewed",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-performance-alert",
+      "data": [
+        {
+          "expr": "RiskAlert { invoice_id: invoice_id.clone(), risk_type: *risk_type, severity: *severity, timestamp, }",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-performance-alert/src/events.rs",
+      "function": "invoice_at_risk",
+      "kind": "publish",
+      "topic": "InvoiceAtRisk",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-pool",
+      "data": [
+        {
+          "expr": "invoice_ids.clone()",
+          "type": "Vec<BytesN<32>>"
+        },
+        {
+          "expr": "weights.clone()",
+          "type": "Vec<u32>"
+        }
+      ],
+      "file": "contracts/invoice-pool/src/events.rs",
+      "function": "pool_created",
+      "kind": "publish",
+      "topic": "PoolCreated",
+      "topics": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-pool",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "allocations.clone()",
+          "type": "Vec<i128>"
+        }
+      ],
+      "file": "contracts/invoice-pool/src/events.rs",
+      "function": "pool_investment_executed",
+      "kind": "publish",
+      "topic": "PoolInvestmentExecuted",
+      "topics": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        },
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-rating",
+      "data": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "score",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-rating/src/events.rs",
+      "function": "rating_submitted",
+      "kind": "publish",
+      "topic": "RatingSubmitted",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-refund",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "total_locked",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-refund/src/events.rs",
+      "function": "investment_recorded",
+      "kind": "publish",
+      "topic": "investment_recorded",
+      "topics": []
+    },
+    {
+      "contract": "invoice-refund",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "total_refunded",
+          "type": null
+        },
+        {
+          "expr": "investor_count",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-refund/src/events.rs",
+      "function": "invoice_refund_complete",
+      "kind": "publish",
+      "topic": "invoice_refund_complete",
+      "topics": []
+    },
+    {
+      "contract": "invoice-refund",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "funding_threshold",
+          "type": "i128"
+        },
+        {
+          "expr": "expiry_timestamp",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-refund/src/events.rs",
+      "function": "invoice_registered",
+      "kind": "publish",
+      "topic": "invoice_registered",
+      "topics": []
+    },
+    {
+      "contract": "invoice-refund",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-refund/src/events.rs",
+      "function": "refund_processed",
+      "kind": "publish",
+      "topic": "refund_processed",
+      "topics": []
+    },
+    {
+      "contract": "invoice-registry",
+      "data": [
+        {
+          "expr": "category as u32",
+          "type": null
+        },
+        {
+          "expr": "risk_tier as u32",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-registry/src/events.rs",
+      "function": "category_assigned",
+      "kind": "publish",
+      "topic": "CategoryAssigned",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-registry",
+      "data": [],
+      "file": "contracts/invoice-registry/src/events.rs",
+      "function": "invoice_review_cleared",
+      "kind": "publish",
+      "topic": "InvoiceReviewCleared",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-registry",
+      "data": [
+        {
+          "expr": "caller.clone()",
+          "type": "soroban_sdk::Address"
+        }
+      ],
+      "file": "contracts/invoice-registry/src/events.rs",
+      "function": "invoice_under_review",
+      "kind": "publish",
+      "topic": "InvoiceUnderReview",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-registry",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "soroban_sdk::Address"
+        }
+      ],
+      "file": "contracts/invoice-registry/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "invoice-settlement",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-settlement/src/events.rs",
+      "function": "repayment_received",
+      "kind": "publish",
+      "topic": "RepaymentReceived",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-settlement",
+      "data": [
+        {
+          "expr": "distributed",
+          "type": "i128"
+        },
+        {
+          "expr": "fee",
+          "type": "i128"
+        },
+        {
+          "expr": "total",
+          "type": null
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-settlement/src/events.rs",
+      "function": "settlement_complete",
+      "kind": "publish",
+      "topic": "SettlementComplete",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-settlement",
+      "data": [
+        {
+          "expr": "payer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "evidence_hash.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/invoice-settlement/src/events.rs",
+      "function": "settle_with_evidence",
+      "kind": "publish",
+      "topic": "settle_with_evidence",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-settlement",
+      "data": [
+        {
+          "expr": "payer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "evidence_hash.clone()",
+          "type": "BytesN<32>"
+        }
+      ],
+      "file": "contracts/invoice-settlement/src/events.rs",
+      "function": "settlement_evidenced",
+      "kind": "publish",
+      "topic": "settlement_evidenced",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-snapshot",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "snapshot_id",
+          "type": "u32"
+        },
+        {
+          "expr": "token",
+          "type": null
+        },
+        {
+          "expr": "total_amount",
+          "type": null
+        },
+        {
+          "expr": "distributed",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-snapshot/src/events.rs",
+      "function": "snapshot_distributed",
+      "kind": "publish",
+      "topic": "snapshot_distributed",
+      "topics": []
+    },
+    {
+      "contract": "invoice-snapshot",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "snapshot_id",
+          "type": "u32"
+        },
+        {
+          "expr": "ledger_sequence",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-snapshot/src/events.rs",
+      "function": "snapshot_taken",
+      "kind": "publish",
+      "topic": "snapshot_taken",
+      "topics": []
+    },
+    {
+      "contract": "invoice-snapshot",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "pruned_count",
+          "type": "u32"
+        },
+        {
+          "expr": "remaining",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-snapshot/src/events.rs",
+      "function": "snapshots_pruned",
+      "kind": "publish",
+      "topic": "snapshots_pruned",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "account",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "account_frozen_event",
+      "kind": "publish",
+      "topic": "account_frozen",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "account",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "account_unfrozen_event",
+      "kind": "publish",
+      "topic": "account_unfrozen",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "new_expiration_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "allowance_extended_event",
+      "kind": "publish",
+      "topic": "allow_extend",
+      "topics": [
+        {
+          "expr": "from",
+          "type": "Address"
+        },
+        {
+          "expr": "spender",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "approval_revoked_event",
+      "kind": "publish",
+      "topic": "approval_revoked",
+      "topics": [
+        {
+          "expr": "from",
+          "type": "Address"
+        },
+        {
+          "expr": "spender",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "expiration_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "approve_event",
+      "kind": "publish",
+      "topic": "approve",
+      "topics": [
+        {
+          "expr": "from",
+          "type": "Address"
+        },
+        {
+          "expr": "spender",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "burn_event",
+      "kind": "publish",
+      "topic": "burn",
+      "topics": [
+        {
+          "expr": "from",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "clawback_event",
+      "kind": "publish",
+      "topic": "clawback",
+      "topics": [
+        {
+          "expr": "from",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "old_value",
+          "type": "u32"
+        },
+        {
+          "expr": "new_value",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "decimals_updated_event",
+      "kind": "publish",
+      "topic": "decimals_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "from",
+          "type": "Address"
+        },
+        {
+          "expr": "fee_amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "fee_deducted_event",
+      "kind": "publish",
+      "topic": "fee_deducted",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "old_bps",
+          "type": "i128"
+        },
+        {
+          "expr": "new_bps",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "fee_updated_event",
+      "kind": "publish",
+      "topic": "fee_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "from",
+          "type": "Address"
+        },
+        {
+          "expr": "from_clone",
+          "type": "Address"
+        },
+        {
+          "expr": "to",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "history_appended_event",
+      "kind": "publish",
+      "topic": "history_appended",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "mint_event",
+      "kind": "publish",
+      "topic": "mint",
+      "topics": [
+        {
+          "expr": "to",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "old_minter",
+          "type": "Address"
+        },
+        {
+          "expr": "new_minter",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "minter_updated_event",
+      "kind": "publish",
+      "topic": "minter_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "account",
+          "type": "Address"
+        },
+        {
+          "expr": "nonce",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "nonce_queried_event",
+      "kind": "publish",
+      "topic": "nonce_queried",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "old_value",
+          "type": "bool"
+        },
+        {
+          "expr": "new_value",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "paused_updated_event",
+      "kind": "publish",
+      "topic": "paused_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "old_admin",
+          "type": "Address"
+        },
+        {
+          "expr": "new_admin",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "role_admin_updated_event",
+      "kind": "publish",
+      "topic": "role_admin_updated",
+      "topics": [
+        {
+          "expr": "role",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "granted",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "role_granted_event",
+      "kind": "publish",
+      "topic": "role_granted",
+      "topics": [
+        {
+          "expr": "role",
+          "type": "Symbol"
+        },
+        {
+          "expr": "account",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "transfer_event",
+      "kind": "publish",
+      "topic": "transfer",
+      "topics": [
+        {
+          "expr": "from",
+          "type": "Address"
+        },
+        {
+          "expr": "to",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "from.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "to.clone()",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "transfer_accepted_event",
+      "kind": "publish",
+      "topic": "transfer_accepted",
+      "topics": [
+        {
+          "expr": "transfer_id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "from.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "transfer_cancelled_event",
+      "kind": "publish",
+      "topic": "transfer_cancelled",
+      "topics": [
+        {
+          "expr": "transfer_id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "old_value",
+          "type": "bool"
+        },
+        {
+          "expr": "new_value",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "transfer_locked_updated_event",
+      "kind": "publish",
+      "topic": "transfer_locked_updated",
+      "topics": []
+    },
+    {
+      "contract": "invoice-token",
+      "data": [
+        {
+          "expr": "from.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "to.clone()",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "nonce",
+          "type": "u64"
+        },
+        {
+          "expr": "expiry_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/invoice-token/src/events.rs",
+      "function": "transfer_requested_event",
+      "kind": "publish",
+      "topic": "transfer_requested",
+      "topics": [
+        {
+          "expr": "transfer_id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "invoice-tranche",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "tranche_type",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-tranche/src/events.rs",
+      "function": "tranche_investment_recorded",
+      "kind": "publish",
+      "topic": "tr_inv",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "invoice-tranche",
+      "data": [
+        {
+          "expr": "senior_payout",
+          "type": "i128"
+        },
+        {
+          "expr": "junior_payout",
+          "type": "i128"
+        },
+        {
+          "expr": "issuer_surplus",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/invoice-tranche/src/events.rs",
+      "function": "tranche_settled",
+      "kind": "publish",
+      "topic": "tr_sett",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "ipfs_registry",
+      "data": [
+        {
+          "expr": "next_doc_id",
+          "type": null
+        },
+        {
+          "expr": "ipfs_hash",
+          "type": "String"
+        }
+      ],
+      "file": "contracts/ipfs_registry/src/lib.rs",
+      "function": "register_document",
+      "kind": "publish",
+      "topic": "DocumentRegistered",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "ipfs_registry",
+      "data": [
+        {
+          "expr": "doc_id",
+          "type": "u64"
+        },
+        {
+          "expr": "new_hash",
+          "type": "String"
+        }
+      ],
+      "file": "contracts/ipfs_registry/src/lib.rs",
+      "function": "update_document",
+      "kind": "publish",
+      "topic": "DocumentUpdated",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "issuer-tier-registry",
+      "data": [
+        {
+          "expr": "data",
+          "type": null
+        }
+      ],
+      "file": "contracts/issuer-tier-registry/src/lib.rs",
+      "function": "record_outcome",
+      "kind": "publish",
+      "topic": "tier_changed",
+      "topics": [
+        {
+          "expr": "issuer",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "kyc-tiers",
+      "data": [
+        {
+          "expr": "old_tier",
+          "type": null
+        },
+        {
+          "expr": "tier",
+          "type": null
+        }
+      ],
+      "file": "contracts/kyc-tiers/src/lib.rs",
+      "function": "set_kyc_tier",
+      "kind": "publish",
+      "topic": "tier_upd",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "kyc-whitelist",
+      "data": [
+        {
+          "expr": "wallets.clone()",
+          "type": "Vec<Address>"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/kyc-whitelist/src/events.rs",
+      "function": "whitelist_updated",
+      "kind": "publish",
+      "topic": "WhitelistUpdated",
+      "topics": [
+        {
+          "expr": "added",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "contract": "loyalty-tier",
+      "data": [
+        {
+          "expr": "silver",
+          "type": "i128"
+        },
+        {
+          "expr": "gold",
+          "type": "i128"
+        },
+        {
+          "expr": "platinum",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/loyalty-tier/src/events.rs",
+      "function": "loyalty_thresholds_updated",
+      "kind": "publish",
+      "topic": "LoyaltyThresholdsUpdated",
+      "topics": []
+    },
+    {
+      "contract": "loyalty-tier",
+      "data": [
+        {
+          "expr": "old_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "new_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "cumulative_volume",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/loyalty-tier/src/events.rs",
+      "function": "loyalty_tier_upgraded",
+      "kind": "publish",
+      "topic": "LoyaltyTierUpgraded",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "multisig-admin",
+      "data": [
+        {
+          "expr": "proposal_id",
+          "type": "u32"
+        },
+        {
+          "expr": "proposer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "action_type",
+          "type": "ActionType"
+        }
+      ],
+      "file": "contracts/multisig-admin/src/events.rs",
+      "function": "action_proposed",
+      "kind": "publish",
+      "topic": "action_proposed",
+      "topics": []
+    },
+    {
+      "contract": "multisig-admin",
+      "data": [
+        {
+          "expr": "proposer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "nonce",
+          "type": "U256"
+        }
+      ],
+      "file": "contracts/multisig-admin/src/events.rs",
+      "function": "nonce_consumed",
+      "kind": "publish",
+      "topic": "nonce_consumed",
+      "topics": []
+    },
+    {
+      "contract": "multisig-admin",
+      "data": [
+        {
+          "expr": "proposal_id",
+          "type": "u32"
+        },
+        {
+          "expr": "executor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "action_type",
+          "type": "ActionType"
+        }
+      ],
+      "file": "contracts/multisig-admin/src/events.rs",
+      "function": "proposal_executed",
+      "kind": "publish",
+      "topic": "proposal_executed",
+      "topics": []
+    },
+    {
+      "contract": "multisig-admin",
+      "data": [
+        {
+          "expr": "proposal_id",
+          "type": "u32"
+        },
+        {
+          "expr": "rejecter.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/multisig-admin/src/events.rs",
+      "function": "proposal_rejected",
+      "kind": "publish",
+      "topic": "proposal_rejected",
+      "topics": []
+    },
+    {
+      "contract": "multisig-admin",
+      "data": [
+        {
+          "expr": "proposal_id",
+          "type": "u32"
+        },
+        {
+          "expr": "signer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "approval_count",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/multisig-admin/src/events.rs",
+      "function": "proposal_signed",
+      "kind": "publish",
+      "topic": "proposal_signed",
+      "topics": []
+    },
+    {
+      "contract": "multisig-admin",
+      "data": [
+        {
+          "expr": "proposal_id",
+          "type": "u32"
+        },
+        {
+          "expr": "signer_count",
+          "type": "u32"
+        },
+        {
+          "expr": "threshold",
+          "type": null
+        }
+      ],
+      "file": "contracts/multisig-admin/src/events.rs",
+      "function": "signers_updated",
+      "kind": "publish",
+      "topic": "signers_updated",
+      "topics": []
+    },
+    {
+      "contract": "nonce-registry",
+      "data": [
+        {
+          "expr": "nonce",
+          "type": "U256"
+        }
+      ],
+      "file": "contracts/nonce-registry/src/lib.rs",
+      "function": "mark_used",
+      "kind": "publish",
+      "topic": "NonceConsumed",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "onboarding-bonus",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "bonus",
+          "type": null
+        }
+      ],
+      "file": "contracts/onboarding-bonus/src/lib.rs",
+      "function": "claim_onboarding_bonus",
+      "kind": "publish",
+      "topic": "OnboardingBonusClaimed",
+      "topics": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "operator-approvals",
+      "data": [
+        {
+          "expr": "data",
+          "type": null
+        }
+      ],
+      "file": "contracts/operator-approvals/src/lib.rs",
+      "function": "claim_for",
+      "kind": "publish",
+      "topic": "<Symbol::new(env, name)>",
+      "topics": [
+        {
+          "expr": "investor.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "order-book",
+      "data": [
+        {
+          "expr": "buyer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "max_price",
+          "type": null
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/order-book/src/events.rs",
+      "function": "buy_order_placed",
+      "kind": "publish",
+      "topic": "BuyOrderPlaced",
+      "topics": [
+        {
+          "expr": "order_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "order-book",
+      "data": [
+        {
+          "expr": "buyer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "refunded_funds",
+          "type": "i128"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/order-book/src/events.rs",
+      "function": "order_cancelled",
+      "kind": "publish",
+      "topic": "OrderCancelled",
+      "topics": [
+        {
+          "expr": "order_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "order-book",
+      "data": [
+        {
+          "expr": "order_id",
+          "type": "u32"
+        },
+        {
+          "expr": "buyer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "price",
+          "type": "i128"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/order-book/src/events.rs",
+      "function": "order_matched",
+      "kind": "publish",
+      "topic": "OrderMatched",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "overcollateral-reward",
+      "data": [
+        {
+          "expr": "discount_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/overcollateral-reward/src/events.rs",
+      "function": "overcollateral_reward_granted",
+      "kind": "publish",
+      "topic": "OvercollateralRewardGranted",
+      "topics": [
+        {
+          "expr": "issuer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "partial-settlement",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "cumulative_paid",
+          "type": "i128"
+        },
+        {
+          "expr": "remaining_balance",
+          "type": "i128"
+        },
+        {
+          "expr": "is_settled",
+          "type": "bool"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/partial-settlement/src/events.rs",
+      "function": "partial_settlement_executed",
+      "kind": "publish",
+      "topic": "PartialSettlementExecuted",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "recipients.clone()",
+          "type": "Vec<Address>"
+        },
+        {
+          "expr": "amounts.clone()",
+          "type": "Vec<i128>"
+        },
+        {
+          "expr": "total",
+          "type": null
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "asset_distributed",
+      "kind": "publish",
+      "topic": "AssetDistributed",
+      "topics": [
+        {
+          "expr": "token.clone()",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "to.clone()",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "dust_swept",
+      "kind": "publish",
+      "topic": "DustSwept",
+      "topics": [
+        {
+          "expr": "token.clone()",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "to.clone()",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "emergency_withdrawal",
+      "kind": "publish",
+      "topic": "EmergencyWithdrawal",
+      "topics": [
+        {
+          "expr": "token.clone()",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "escrow.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "excess_refunded",
+      "kind": "publish",
+      "topic": "ExcessRefunded",
+      "topics": [
+        {
+          "expr": "token.clone()",
+          "type": null
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "recipients.clone()",
+          "type": "Vec<Address>"
+        },
+        {
+          "expr": "amounts.clone()",
+          "type": "Vec<i128>"
+        },
+        {
+          "expr": "escrow_status",
+          "type": "u32"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "payment_distributed",
+      "kind": "publish",
+      "topic": "PaymentDistributed",
+      "topics": [
+        {
+          "expr": "escrow.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "old_escrow",
+          "type": "Option<Address>"
+        },
+        {
+          "expr": "new_escrow.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "escrow_contract_updated",
+      "kind": "publish",
+      "topic": "escrow_contract_updated",
+      "topics": []
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "old_recipient",
+          "type": "Option<Address>"
+        },
+        {
+          "expr": "new_recipient.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "fee_recipient_updated",
+      "kind": "publish",
+      "topic": "fee_recipient_updated",
+      "topics": []
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "bonus_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "investor_bonus_rate_updated",
+      "kind": "publish",
+      "topic": "investor_bonus_rate_updated",
+      "topics": []
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "tiers.clone()",
+          "type": null
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "platform_fee_updated",
+      "kind": "publish",
+      "topic": "platform_fee_updated",
+      "topics": []
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "referral.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "referral_paid",
+      "kind": "publish",
+      "topic": "referral_paid",
+      "topics": [
+        {
+          "expr": "token.clone()",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "recipients.clone()",
+          "type": "Vec<Address>"
+        },
+        {
+          "expr": "amounts.clone()",
+          "type": "Vec<i128>"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "refund_distributed",
+      "kind": "publish",
+      "topic": "refund_distributed",
+      "topics": [
+        {
+          "expr": "escrow.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        }
+      ]
+    },
+    {
+      "contract": "payment-distributor",
+      "data": [
+        {
+          "expr": "granted",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/payment-distributor/src/events.rs",
+      "function": "role_grant_updated",
+      "kind": "publish",
+      "topic": "role_grant_updated",
+      "topics": [
+        {
+          "expr": "role.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "account.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "name.clone()",
+          "type": "String"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "contract_registered",
+      "kind": "publish",
+      "topic": "ContractRegistered",
+      "topics": [
+        {
+          "expr": "contract.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "platform-pause",
+      "data": [],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "contract_unregistered",
+      "kind": "publish",
+      "topic": "ContractUnregistered",
+      "topics": [
+        {
+          "expr": "contract.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "success",
+          "type": "bool"
+        },
+        {
+          "expr": "error",
+          "type": "Option<String>"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "freeze_propagated",
+      "kind": "publish",
+      "topic": "FreezePropagated",
+      "topics": [
+        {
+          "expr": "contract.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        },
+        {
+          "expr": "actor.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "count",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "freeze_propagation_requested",
+      "kind": "publish",
+      "topic": "FreezePropagationRequested",
+      "topics": []
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "paused",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "invoice_pause_set",
+      "kind": "publish",
+      "topic": "InvoicePauseSet",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        },
+        {
+          "expr": "actor.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "platform_paused",
+      "kind": "publish",
+      "topic": "PlatformPaused",
+      "topics": []
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        },
+        {
+          "expr": "actor.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "platform_resumed",
+      "kind": "publish",
+      "topic": "PlatformResumed",
+      "topics": []
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "eta",
+          "type": "u64"
+        },
+        {
+          "expr": "actor.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "resume_queued",
+      "kind": "publish",
+      "topic": "ResumeQueued",
+      "topics": []
+    },
+    {
+      "contract": "platform-pause",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/platform-pause/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "pool-rebalance",
+      "data": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        },
+        {
+          "expr": "new_weights.clone()",
+          "type": "Vec<u32>"
+        }
+      ],
+      "file": "contracts/pool-rebalance/src/events.rs",
+      "function": "pool_rebalance_executed",
+      "kind": "publish",
+      "topic": "PoolRebalanceExecuted",
+      "topics": [
+        {
+          "expr": "proposal_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "pool-rebalance",
+      "data": [
+        {
+          "expr": "pool_id",
+          "type": "u32"
+        },
+        {
+          "expr": "new_weights.clone()",
+          "type": "Vec<u32>"
+        },
+        {
+          "expr": "executable_after",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/pool-rebalance/src/events.rs",
+      "function": "pool_rebalance_proposed",
+      "kind": "publish",
+      "topic": "PoolRebalanceProposed",
+      "topics": [
+        {
+          "expr": "proposal_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "portfolio-nav-snapshot",
+      "data": [
+        {
+          "expr": "date",
+          "type": "u64"
+        },
+        {
+          "expr": "nav_amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/portfolio-nav-snapshot/src/events.rs",
+      "function": "portfolio_snapshot_taken",
+      "kind": "publish",
+      "topic": "nav_snap",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "portfolio-snapshot",
+      "data": [
+        {
+          "expr": "snapshot_id",
+          "type": "u64"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/portfolio-snapshot/src/events.rs",
+      "function": "snapshot_taken",
+      "kind": "publish",
+      "topic": "PortfolioSnapshotTaken",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "portfolio-snapshot",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/portfolio-snapshot/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "portfolio-snapshot",
+      "data": [
+        {
+          "expr": "removed",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/portfolio-snapshot/src/events.rs",
+      "function": "snapshots_pruned",
+      "kind": "publish",
+      "topic": "snapshots_pruned",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "portfolio-snapshot",
+      "data": [
+        {
+          "expr": "entry.invoice_id.clone()",
+          "type": null
+        },
+        {
+          "expr": "entry.token.clone()",
+          "type": null
+        }
+      ],
+      "file": "contracts/portfolio-snapshot/src/events.rs",
+      "function": "token_registered",
+      "kind": "publish",
+      "topic": "token_registered",
+      "topics": []
+    },
+    {
+      "contract": "portfolio-snapshot",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "token.clone()",
+          "type": null
+        }
+      ],
+      "file": "contracts/portfolio-snapshot/src/events.rs",
+      "function": "token_removed",
+      "kind": "publish",
+      "topic": "token_removed",
+      "topics": []
+    },
+    {
+      "contract": "price-cap",
+      "data": [
+        {
+          "expr": "old",
+          "type": null
+        },
+        {
+          "expr": "multiplier_bps",
+          "type": null
+        }
+      ],
+      "file": "contracts/price-cap/src/lib.rs",
+      "function": "set_price_cap_multiplier",
+      "kind": "publish",
+      "topic": "PriceCapUpdated",
+      "topics": []
+    },
+    {
+      "contract": "price-stabilisation",
+      "data": [
+        {
+          "expr": "order_id",
+          "type": "u32"
+        },
+        {
+          "expr": "floor_price",
+          "type": "i128"
+        },
+        {
+          "expr": "quantity",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/price-stabilisation/src/events.rs",
+      "function": "stabilisation_order_placed",
+      "kind": "publish",
+      "topic": "ord_plac",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "price-stabilisation",
+      "data": [
+        {
+          "expr": "drop_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/price-stabilisation/src/events.rs",
+      "function": "stabilisation_triggered",
+      "kind": "publish",
+      "topic": "stab_trg",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "rate-auction",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "soroban_sdk::Address"
+        }
+      ],
+      "file": "contracts/rate-auction/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "rate-auction",
+      "data": [
+        {
+          "expr": "status_u32",
+          "type": "u32"
+        },
+        {
+          "expr": "clearing_rate_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "total_committed",
+          "type": null
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/rate-auction/src/events.rs",
+      "function": "rate_auction_closed",
+      "kind": "publish",
+      "topic": "rate_auction_closed",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "rate-auction",
+      "data": [
+        {
+          "expr": "issuer.clone()",
+          "type": "soroban_sdk::Address"
+        },
+        {
+          "expr": "start_rate_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "max_rate_bps",
+          "type": null
+        },
+        {
+          "expr": "step_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "step_ledgers",
+          "type": "u32"
+        },
+        {
+          "expr": "face_value",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/rate-auction/src/events.rs",
+      "function": "rate_auction_started",
+      "kind": "publish",
+      "topic": "rate_auction_started",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "rate-auction",
+      "data": [
+        {
+          "expr": "investor.clone()",
+          "type": "soroban_sdk::Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "locked_rate_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "total_committed",
+          "type": null
+        }
+      ],
+      "file": "contracts/rate-auction/src/events.rs",
+      "function": "rate_committed",
+      "kind": "publish",
+      "topic": "rate_committed",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "referral",
+      "data": [
+        {
+          "expr": "referrer",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/referral/src/lib.rs",
+      "function": "register_referral",
+      "kind": "publish",
+      "topic": "ReferralRegistered",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "referral",
+      "data": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        },
+        {
+          "expr": "reward",
+          "type": null
+        }
+      ],
+      "file": "contracts/referral/src/lib.rs",
+      "function": "on_first_investment",
+      "kind": "publish",
+      "topic": "ReferralRewardPaid",
+      "topics": [
+        {
+          "expr": "referrer_address.clone()",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "referral",
+      "data": [
+        {
+          "expr": "old_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "new_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/referral/src/events.rs",
+      "function": "fee_rate_updated",
+      "kind": "publish",
+      "topic": "fee_rate_updated",
+      "topics": []
+    },
+    {
+      "contract": "referral",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "soroban_sdk::Symbol"
+        },
+        {
+          "expr": "referee",
+          "type": "Address"
+        },
+        {
+          "expr": "referrer",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/referral/src/events.rs",
+      "function": "referral_fee_paid",
+      "kind": "publish",
+      "topic": "referral_fee_paid",
+      "topics": []
+    },
+    {
+      "contract": "referral",
+      "data": [
+        {
+          "expr": "referee",
+          "type": "Address"
+        },
+        {
+          "expr": "referrer",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/referral/src/events.rs",
+      "function": "referral_registered",
+      "kind": "publish",
+      "topic": "referral_registered",
+      "topics": []
+    },
+    {
+      "contract": "referral",
+      "data": [
+        {
+          "expr": "referrer",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/referral/src/events.rs",
+      "function": "rewards_claimed",
+      "kind": "publish",
+      "topic": "rewards_claimed",
+      "topics": []
+    },
+    {
+      "contract": "referral-tier-upgrade",
+      "data": [
+        {
+          "expr": "old_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "new_tier as u32",
+          "type": null
+        },
+        {
+          "expr": "cumulative_volume",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/referral-tier-upgrade/src/events.rs",
+      "function": "referral_tier_upgraded",
+      "kind": "publish",
+      "topic": "ReferralTierUpgraded",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "reputation",
+      "data": [
+        {
+          "expr": "issuer",
+          "type": "Address"
+        },
+        {
+          "expr": "score.score",
+          "type": null
+        },
+        {
+          "expr": "score.components.on_time_rate",
+          "type": null
+        },
+        {
+          "expr": "score.components.avg_days_variance",
+          "type": null
+        },
+        {
+          "expr": "score.components.settlement_count",
+          "type": null
+        }
+      ],
+      "file": "contracts/reputation/src/events.rs",
+      "function": "reputation_updated",
+      "kind": "publish",
+      "topic": "reputation_updated",
+      "topics": []
+    },
+    {
+      "contract": "revolving-credit-line",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/revolving-credit-line/src/lib.rs",
+      "function": "draw",
+      "kind": "publish",
+      "topic": "drawn",
+      "topics": [
+        {
+          "expr": "issuer",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "revolving-credit-line",
+      "data": [
+        {
+          "expr": "true",
+          "type": null
+        }
+      ],
+      "file": "contracts/revolving-credit-line/src/lib.rs",
+      "function": "freeze_line",
+      "kind": "publish",
+      "topic": "line_frozen",
+      "topics": [
+        {
+          "expr": "issuer",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "revolving-credit-line",
+      "data": [
+        {
+          "expr": "limit",
+          "type": "i128"
+        },
+        {
+          "expr": "rate_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/revolving-credit-line/src/lib.rs",
+      "function": "open_line",
+      "kind": "publish",
+      "topic": "line_opened",
+      "topics": [
+        {
+          "expr": "issuer",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "revolving-credit-line",
+      "data": [
+        {
+          "expr": "principal_paid",
+          "type": null
+        },
+        {
+          "expr": "interest_paid",
+          "type": null
+        }
+      ],
+      "file": "contracts/revolving-credit-line/src/lib.rs",
+      "function": "repay",
+      "kind": "publish",
+      "topic": "repaid",
+      "topics": [
+        {
+          "expr": "draw.issuer",
+          "type": null
+        },
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-cooldown",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/secondary-cooldown/src/events.rs",
+      "function": "buy_recorded",
+      "kind": "publish",
+      "topic": "BuyRecorded",
+      "topics": [
+        {
+          "expr": "buyer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-cooldown",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "seconds_remaining",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/secondary-cooldown/src/events.rs",
+      "function": "cooldown_active",
+      "kind": "publish",
+      "topic": "CooldownActive",
+      "topics": [
+        {
+          "expr": "buyer.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "token.clone()",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "fee_amount",
+          "type": "i128"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "listing_fee_collected",
+      "kind": "publish",
+      "topic": "ListingFeeCollected",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "token.clone()",
+          "type": null
+        },
+        {
+          "expr": "receipt.sale_amount",
+          "type": null
+        },
+        {
+          "expr": "receipt.fee_amount",
+          "type": null
+        },
+        {
+          "expr": "receipt.net_amount",
+          "type": null
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "secondary_fee_collected",
+      "kind": "publish",
+      "topic": "SecondaryFeeCollected",
+      "topics": [
+        {
+          "expr": "listing_id.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "old_bps",
+          "type": "u32"
+        },
+        {
+          "expr": "new_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "fee_bps_updated",
+      "kind": "publish",
+      "topic": "fee_bps_updated",
+      "topics": []
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "treasury.clone()",
+          "type": null
+        },
+        {
+          "expr": "fee_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "old_registry",
+          "type": "Option<Address>"
+        },
+        {
+          "expr": "new_registry.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "invoice_registry_updated",
+      "kind": "publish",
+      "topic": "invoice_registry_updated",
+      "topics": []
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "old_fee",
+          "type": "i128"
+        },
+        {
+          "expr": "new_fee",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "listing_fee_updated",
+      "kind": "publish",
+      "topic": "listing_fee_updated",
+      "topics": [
+        {
+          "expr": "sector as u32",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "old_market",
+          "type": "Option<Address>"
+        },
+        {
+          "expr": "new_market.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "secondary_market_updated",
+      "kind": "publish",
+      "topic": "secondary_market_updated",
+      "topics": []
+    },
+    {
+      "contract": "secondary-fee",
+      "data": [
+        {
+          "expr": "old_treasury",
+          "type": "Option<Address>"
+        },
+        {
+          "expr": "new_treasury.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/secondary-fee/src/events.rs",
+      "function": "treasury_updated",
+      "kind": "publish",
+      "topic": "treasury_updated",
+      "topics": []
+    },
+    {
+      "contract": "secondary-market",
+      "data": [
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/secondary-market/src/events.rs",
+      "function": "listing_cancelled",
+      "kind": "publish",
+      "topic": "ListingCancelled",
+      "topics": [
+        {
+          "expr": "listing_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-market",
+      "data": [
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "quantity",
+          "type": "i128"
+        },
+        {
+          "expr": "ask_price_per_fraction",
+          "type": "i128"
+        },
+        {
+          "expr": "expiry",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/secondary-market/src/events.rs",
+      "function": "listing_created",
+      "kind": "publish",
+      "topic": "ListingCreated",
+      "topics": [
+        {
+          "expr": "listing_id",
+          "type": "u32"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-market",
+      "data": [
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/secondary-market/src/events.rs",
+      "function": "listing_expired",
+      "kind": "publish",
+      "topic": "ListingExpired",
+      "topics": [
+        {
+          "expr": "listing_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-market",
+      "data": [
+        {
+          "expr": "seller.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "buyer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "quantity",
+          "type": "i128"
+        },
+        {
+          "expr": "total_price",
+          "type": null
+        }
+      ],
+      "file": "contracts/secondary-market/src/events.rs",
+      "function": "listing_sold",
+      "kind": "publish",
+      "topic": "ListingSold",
+      "topics": [
+        {
+          "expr": "listing_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-market-oracle",
+      "data": [
+        {
+          "expr": "ask_price",
+          "type": "i128"
+        },
+        {
+          "expr": "quantity",
+          "type": "i128"
+        },
+        {
+          "expr": "now",
+          "type": null
+        }
+      ],
+      "file": "contracts/secondary-market-oracle/src/lib.rs",
+      "function": "record_listing_price",
+      "kind": "publish",
+      "topic": "PriceRecorded",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-trade-history",
+      "data": [
+        {
+          "expr": "price",
+          "type": "i128"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/secondary-trade-history/src/events.rs",
+      "function": "trade_recorded",
+      "kind": "publish",
+      "topic": "TradeRecorded",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "secondary-trade-history",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "soroban_sdk::Address"
+        }
+      ],
+      "file": "contracts/secondary-trade-history/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "settlement-priority-queue",
+      "data": [
+        {
+          "expr": "allocation.class as u32",
+          "type": null
+        },
+        {
+          "expr": "allocation.amount",
+          "type": null
+        },
+        {
+          "expr": "allocation.shortfall",
+          "type": null
+        }
+      ],
+      "file": "contracts/settlement-priority-queue/src/events.rs",
+      "function": "class_paid",
+      "kind": "publish",
+      "topic": "class_paid",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "settlement-priority-queue",
+      "data": [
+        {
+          "expr": "total_paid",
+          "type": null
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/settlement-priority-queue/src/events.rs",
+      "function": "distribution_complete",
+      "kind": "publish",
+      "topic": "distribution_complete",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "settlement-priority-queue",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "soroban_sdk::Address"
+        }
+      ],
+      "file": "contracts/settlement-priority-queue/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "settlement-priority-queue",
+      "data": [
+        {
+          "expr": "discriminants",
+          "type": null
+        }
+      ],
+      "file": "contracts/settlement-priority-queue/src/events.rs",
+      "function": "priority_set",
+      "kind": "publish",
+      "topic": "priority_set",
+      "topics": [
+        {
+          "expr": "admin.clone()",
+          "type": "soroban_sdk::Address"
+        }
+      ]
+    },
+    {
+      "contract": "staking-rewards",
+      "data": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "unlock_at",
+          "type": null
+        }
+      ],
+      "file": "contracts/staking-rewards/src/lib.rs",
+      "function": "stake_fractions",
+      "kind": "publish",
+      "topic": "StakeCreated",
+      "topics": [
+        {
+          "expr": "id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "staking-rewards",
+      "data": [
+        {
+          "expr": "stake.amount",
+          "type": null
+        },
+        {
+          "expr": "reward",
+          "type": null
+        }
+      ],
+      "file": "contracts/staking-rewards/src/lib.rs",
+      "function": "unstake_fractions",
+      "kind": "publish",
+      "topic": "StakeReleased",
+      "topics": [
+        {
+          "expr": "stake_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "staking-rewards",
+      "data": [
+        {
+          "expr": "epoch.claimed_amount",
+          "type": null
+        },
+        {
+          "expr": "carry_over",
+          "type": null
+        },
+        {
+          "expr": "env.ledger().timestamp()",
+          "type": null
+        }
+      ],
+      "file": "contracts/staking-rewards/src/lib.rs",
+      "function": "close_epoch",
+      "kind": "publish",
+      "topic": "staking_epoch_closed",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "epoch_id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "staking-rewards",
+      "data": [
+        {
+          "expr": "epoch.started_at",
+          "type": null
+        },
+        {
+          "expr": "epoch.ends_at",
+          "type": null
+        },
+        {
+          "expr": "epoch.stake_snapshot",
+          "type": null
+        },
+        {
+          "expr": "epoch.reward_pool",
+          "type": null
+        }
+      ],
+      "file": "contracts/staking-rewards/src/lib.rs",
+      "function": "start_epoch",
+      "kind": "publish",
+      "topic": "staking_epoch_started",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "epoch_id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "staking-rewards",
+      "data": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        },
+        {
+          "expr": "reward",
+          "type": null
+        }
+      ],
+      "file": "contracts/staking-rewards/src/lib.rs",
+      "function": "claim_rewards",
+      "kind": "publish",
+      "topic": "staking_reward_claimed",
+      "topics": [
+        {
+          "expr": "stake_id",
+          "type": "u64"
+        },
+        {
+          "expr": "epoch_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "timelock",
+      "data": [
+        {
+          "expr": "admin",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/timelock/src/lib.rs",
+      "function": "cancel_change",
+      "kind": "publish",
+      "topic": "ChangeCancelled",
+      "topics": [
+        {
+          "expr": "proposal_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "timelock",
+      "data": [
+        {
+          "expr": "change.target",
+          "type": null
+        },
+        {
+          "expr": "change.function",
+          "type": null
+        }
+      ],
+      "file": "contracts/timelock/src/lib.rs",
+      "function": "execute_change",
+      "kind": "publish",
+      "topic": "ChangeExecuted",
+      "topics": [
+        {
+          "expr": "proposal_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "contract": "timelock",
+      "data": [
+        {
+          "expr": "target",
+          "type": null
+        },
+        {
+          "expr": "function",
+          "type": "String"
+        },
+        {
+          "expr": "eta",
+          "type": null
+        }
+      ],
+      "file": "contracts/timelock/src/lib.rs",
+      "function": "propose_change",
+      "kind": "publish",
+      "topic": "ChangeProposed",
+      "topics": [
+        {
+          "expr": "next_id",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "timelock-controller",
+      "data": [
+        {
+          "expr": "act_type.clone()",
+          "type": "Symbol"
+        }
+      ],
+      "file": "contracts/timelock-controller/src/events.rs",
+      "function": "action_cancelled",
+      "kind": "publish",
+      "topic": "ActionCancelled",
+      "topics": [
+        {
+          "expr": "action_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "timelock-controller",
+      "data": [
+        {
+          "expr": "act_type.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "eta",
+          "type": "u64"
+        }
+      ],
+      "file": "contracts/timelock-controller/src/events.rs",
+      "function": "action_executed",
+      "kind": "publish",
+      "topic": "ActionExecuted",
+      "topics": [
+        {
+          "expr": "action_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "timelock-controller",
+      "data": [
+        {
+          "expr": "act_type.clone()",
+          "type": "Symbol"
+        },
+        {
+          "expr": "eta",
+          "type": "u64"
+        },
+        {
+          "expr": "proposer.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/timelock-controller/src/events.rs",
+      "function": "action_queued",
+      "kind": "publish",
+      "topic": "ActionQueued",
+      "topics": [
+        {
+          "expr": "action_id",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "contract": "transfer-restriction",
+      "data": [
+        {
+          "expr": "lock.unlock_at",
+          "type": null
+        }
+      ],
+      "file": "contracts/transfer-restriction/src/lib.rs",
+      "function": "validate_transfer",
+      "kind": "publish",
+      "topic": "LockupExpired",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "Symbol"
+        },
+        {
+          "expr": "wallet",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "treasury-management",
+      "data": [
+        {
+          "expr": "current_ledger",
+          "type": "u32"
+        },
+        {
+          "expr": "cooldown_ledgers",
+          "type": "u32"
+        },
+        {
+          "expr": "available_at_ledger",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/treasury-management/src/events.rs",
+      "function": "allocation_cooldown_started",
+      "kind": "publish",
+      "topic": "AllocationCooldownStarted",
+      "topics": []
+    },
+    {
+      "contract": "treasury-management",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/treasury-management/src/events.rs",
+      "function": "fee_received",
+      "kind": "publish",
+      "topic": "FeeReceived",
+      "topics": [
+        {
+          "expr": "source.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "treasury-management",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "purpose.clone()",
+          "type": "String"
+        }
+      ],
+      "file": "contracts/treasury-management/src/events.rs",
+      "function": "funds_allocated",
+      "kind": "publish",
+      "topic": "FundsAllocated",
+      "topics": [
+        {
+          "expr": "destination.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "treasury-management",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/treasury-management/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "treasury-management",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "daily_total",
+          "type": "i128"
+        },
+        {
+          "expr": "cumulative_total",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/treasury-management/src/events.rs",
+      "function": "source_fee_received",
+      "kind": "publish",
+      "topic": "source_fee_received",
+      "topics": [
+        {
+          "expr": "source.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "treasury-management",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "reason.clone()",
+          "type": "Symbol"
+        }
+      ],
+      "file": "contracts/treasury-management/src/events.rs",
+      "function": "source_rejected",
+      "kind": "publish",
+      "topic": "source_rejected",
+      "topics": [
+        {
+          "expr": "source.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "twap-oracle",
+      "data": [
+        {
+          "expr": "price",
+          "type": "i128"
+        },
+        {
+          "expr": "now",
+          "type": null
+        }
+      ],
+      "file": "contracts/twap-oracle/src/lib.rs",
+      "function": "record_price",
+      "kind": "publish",
+      "topic": "TWAPUpdated",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "underwriter-staking",
+      "data": [
+        {
+          "expr": "absorbed",
+          "type": null
+        }
+      ],
+      "file": "contracts/underwriter-staking/src/lib.rs",
+      "function": "apply_default_loss",
+      "kind": "publish",
+      "topic": "loss_absorbed",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "underwriter-staking",
+      "data": [
+        {
+          "expr": "underwriter",
+          "type": null
+        },
+        {
+          "expr": "amount",
+          "type": null
+        }
+      ],
+      "file": "contracts/underwriter-staking/src/lib.rs",
+      "function": "release_stake",
+      "kind": "publish",
+      "topic": "stake_released",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "underwriter-staking",
+      "data": [
+        {
+          "expr": "data",
+          "type": null
+        }
+      ],
+      "file": "contracts/underwriter-staking/src/lib.rs",
+      "function": "underwrite",
+      "kind": "publish",
+      "topic": "underwritten",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "upgrade-proxy",
+      "data": [
+        {
+          "expr": "old_logic.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "new_logic.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/upgrade-proxy/src/events.rs",
+      "function": "logic_upgraded",
+      "kind": "publish",
+      "topic": "LogicUpgraded",
+      "topics": []
+    },
+    {
+      "contract": "upgrade-proxy",
+      "data": [
+        {
+          "expr": "frozen",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/upgrade-proxy/src/events.rs",
+      "function": "proxy_frozen",
+      "kind": "publish",
+      "topic": "ProxyFrozen",
+      "topics": []
+    },
+    {
+      "contract": "upgrade-proxy",
+      "data": [
+        {
+          "expr": "signer.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "approval_count",
+          "type": "u32"
+        },
+        {
+          "expr": "threshold",
+          "type": null
+        }
+      ],
+      "file": "contracts/upgrade-proxy/src/events.rs",
+      "function": "upgrade_approved",
+      "kind": "publish",
+      "topic": "UpgradeApproved",
+      "topics": []
+    },
+    {
+      "contract": "upgrade-proxy",
+      "data": [
+        {
+          "expr": "new_logic.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/upgrade-proxy/src/events.rs",
+      "function": "upgrade_cancelled",
+      "kind": "publish",
+      "topic": "UpgradeCancelled",
+      "topics": []
+    },
+    {
+      "contract": "upgrade-proxy",
+      "data": [
+        {
+          "expr": "new_logic.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "eta",
+          "type": "u64"
+        },
+        {
+          "expr": "proposer.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/upgrade-proxy/src/events.rs",
+      "function": "upgrade_proposed",
+      "kind": "publish",
+      "topic": "UpgradeProposed",
+      "topics": []
+    },
+    {
+      "contract": "upgrade-proxy",
+      "data": [
+        {
+          "expr": "contract_id.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "version",
+          "type": "u32"
+        },
+        {
+          "expr": "compatible",
+          "type": "bool"
+        }
+      ],
+      "file": "contracts/upgrade-proxy/src/events.rs",
+      "function": "upgrade_dependency_checked",
+      "kind": "publish",
+      "topic": "upgrade_dependency_checked",
+      "topics": []
+    },
+    {
+      "contract": "upgrade-proxy",
+      "data": [
+        {
+          "expr": "contract_id.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "reason",
+          "type": "Symbol"
+        }
+      ],
+      "file": "contracts/upgrade-proxy/src/events.rs",
+      "function": "upgrade_dependency_failed",
+      "kind": "publish",
+      "topic": "upgrade_dependency_failed",
+      "topics": []
+    },
+    {
+      "contract": "upgrade-registry",
+      "data": [
+        {
+          "expr": "address.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "version",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/upgrade-registry/src/events.rs",
+      "function": "contract_registered",
+      "kind": "publish",
+      "topic": "ContractRegistered",
+      "topics": [
+        {
+          "expr": "name.clone()",
+          "type": "String"
+        }
+      ]
+    },
+    {
+      "contract": "upgrade-registry",
+      "data": [
+        {
+          "expr": "old_address.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "new_address.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "old_version",
+          "type": "u32"
+        },
+        {
+          "expr": "new_version",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/upgrade-registry/src/events.rs",
+      "function": "contract_upgraded",
+      "kind": "publish",
+      "topic": "ContractUpgraded",
+      "topics": [
+        {
+          "expr": "name.clone()",
+          "type": "String"
+        }
+      ]
+    },
+    {
+      "contract": "upgrade-registry",
+      "data": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ],
+      "file": "contracts/upgrade-registry/src/events.rs",
+      "function": "initialized",
+      "kind": "publish",
+      "topic": "initialized",
+      "topics": []
+    },
+    {
+      "contract": "waitlist",
+      "data": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/waitlist/src/events.rs",
+      "function": "waitlist_approved",
+      "kind": "publish",
+      "topic": "waitlist_approved",
+      "topics": []
+    },
+    {
+      "contract": "waitlist",
+      "data": [
+        {
+          "expr": "wallet",
+          "type": "Address"
+        },
+        {
+          "expr": "position",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/waitlist/src/events.rs",
+      "function": "waitlist_joined",
+      "kind": "publish",
+      "topic": "waitlist_joined",
+      "topics": []
+    },
+    {
+      "contract": "watchlist",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ],
+      "file": "contracts/watchlist/src/events.rs",
+      "function": "invoice_added_to_watchlist",
+      "kind": "publish",
+      "topic": "InvoiceAddedToWatchlist",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "watchlist",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ],
+      "file": "contracts/watchlist/src/events.rs",
+      "function": "invoice_removed_from_watchlist",
+      "kind": "publish",
+      "topic": "InvoiceRemovedFromWatchlist",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "watchlist",
+      "data": [
+        {
+          "expr": "watcher.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "old_state",
+          "type": "u32"
+        },
+        {
+          "expr": "new_state",
+          "type": "u32"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/watchlist/src/events.rs",
+      "function": "watched_invoice_state_changed",
+      "kind": "publish",
+      "topic": "WatchedInvoiceStateChanged",
+      "topics": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "yield-accrual",
+      "data": [
+        {
+          "expr": "earned",
+          "type": null
+        }
+      ],
+      "file": "contracts/yield-accrual/src/lib.rs",
+      "function": "accrue_yield",
+      "kind": "publish",
+      "topic": "yield",
+      "topics": [
+        {
+          "expr": "invoice_id",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "investor",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "yield-booster",
+      "data": [
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "new_balance",
+          "type": "i128"
+        }
+      ],
+      "file": "contracts/yield-booster/src/events.rs",
+      "function": "boost_pool_funded",
+      "kind": "publish",
+      "topic": "BoostPoolFunded",
+      "topics": [
+        {
+          "expr": "admin.clone()",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "contract": "yield-booster",
+      "data": [
+        {
+          "expr": "tier as u32",
+          "type": null
+        },
+        {
+          "expr": "boost_bps",
+          "type": "u32"
+        }
+      ],
+      "file": "contracts/yield-booster/src/events.rs",
+      "function": "yield_boost_applied",
+      "kind": "publish",
+      "topic": "YieldBoostApplied",
+      "topics": [
+        {
+          "expr": "wallet.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "contract": "yield-vesting",
+      "data": [
+        {
+          "expr": "beneficiary.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "amount",
+          "type": "i128"
+        },
+        {
+          "expr": "timestamp",
+          "type": null
+        }
+      ],
+      "file": "contracts/yield-vesting/src/events.rs",
+      "function": "tranche_released",
+      "kind": "publish",
+      "topic": "TrancheReleased",
+      "topics": [
+        {
+          "expr": "vest_id",
+          "type": "u32"
+        },
+        {
+          "expr": "tranche_index",
+          "type": null
+        }
+      ]
+    },
+    {
+      "contract": "yield-vesting",
+      "data": [
+        {
+          "expr": "invoice_id.clone()",
+          "type": "BytesN<32>"
+        },
+        {
+          "expr": "beneficiary.clone()",
+          "type": "Address"
+        },
+        {
+          "expr": "total_amount",
+          "type": null
+        },
+        {
+          "expr": "tranche_count",
+          "type": null
+        }
+      ],
+      "file": "contracts/yield-vesting/src/events.rs",
+      "function": "vest_created",
+      "kind": "publish",
+      "topic": "VestCreated",
+      "topics": [
+        {
+          "expr": "vest_id",
+          "type": "u32"
+        }
+      ]
+    }
+  ]
+}

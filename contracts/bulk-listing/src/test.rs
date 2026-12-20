@@ -2,7 +2,7 @@
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Events as _},
+    testutils::{Address as _, Events as _, Ledger as _},
     token::{Client as TokenClient, StellarAssetClient as AssetClient},
     vec, Address, BytesN, Env,
 };
@@ -131,4 +131,19 @@ fn test_bulk_created_event_emitted() {
     c.client
         .bulk_create_listing(&seller, &vec![&env, item(&env, 1, 1, 1)]);
     assert_eq!(env.events().all().events().len(), 1);
+}
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let env = Env::default();
+    let c = setup(&env, 100);
+    let seller = Address::generate(&env);
+    AssetClient::new(&env, &c.token).mint(&seller, &1_000);
+    let items = vec![&env, item(&env, 1, 10, 100), item(&env, 2, 5, 200)];
+    let bulk_id = c.client.bulk_create_listing(&seller, &items);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    let listings = c.client.get_bulk_listing(&bulk_id);
+    assert_eq!(listings.len(), 2);
+    assert_eq!(listings.get(1).unwrap().amount, 5);
 }

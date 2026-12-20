@@ -36,6 +36,13 @@ pub fn escrow_status_changed(env: &Env, inv_id: Symbol, status: EscrowStatus, ti
     );
 }
 
+pub fn currency_max_age_set(env: &Env, currency: &Symbol, max_age_secs: u64) {
+    env.events().publish(
+        (Symbol::new(env, "currency_max_age_set"), currency.clone()),
+        max_age_secs,
+    );
+}
+
 pub fn escrow_created(
     env: &Env,
     inv_id: Symbol,
@@ -100,6 +107,24 @@ pub fn payment_settled(
     env.events().publish(
         (Symbol::new(env, "payment_settled"),),
         (inv_id, amount, platform_fee, investor_amount),
+    );
+}
+
+/// Publish the append-only receipt created by a successful payment.
+pub fn payment_receipt_created(
+    env: &Env,
+    invoice_id: &Symbol,
+    payer: &Address,
+    amount: i128,
+    ledger_timestamp: u64,
+    sequence: u32,
+) {
+    env.events().publish(
+        (
+            Symbol::new(env, "payment_receipt_created"),
+            invoice_id.clone(),
+        ),
+        (payer.clone(), amount, ledger_timestamp, sequence),
     );
 }
 

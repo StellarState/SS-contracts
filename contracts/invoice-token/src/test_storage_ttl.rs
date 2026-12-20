@@ -102,3 +102,46 @@ fn freeze_state_survives_ledger_advance_and_unfreeze_removes_the_key() {
     });
     assert!(!has_key);
 }
+
+#[test]
+fn balance_and_freeze_lifetimes_are_refreshed_together() {
+    let env = Env::default();
+    let (client, id, _, holder) = setup(&env);
+    client.freeze_account(&holder);
+    let balance_key = StorageKey::Balance(holder.clone());
+    let frozen_key = StorageKey::Frozen(holder.clone());
+
+    // Let both entries run low, then read only the balance.
+    env.ledger().set_sequence_number(3_600);
+    let supply_before = client.total_supply();
+    assert_eq!(client.balance(&holder), 1_000);
+    assert!(live_until(&env, &id, &balance_key) >= 4_600);
+    // The freeze restriction followed the balance read.
+    assert!(live_until(&env, &id, &frozen_key) >= 4_600);
+
+    // Reading only the restriction refreshes the balance too.
+    env.ledger().set_sequence_number(7_500);
+    assert!(client.is_frozen(&holder));
+    assert!(live_until(&env, &id, &balance_key) >= 8_500);
+    assert!(live_until(&env, &id, &frozen_key) >= 8_500);
+
+    // Maintenance changed neither balances nor supply, and the restriction holds.
+    assert_eq!(client.balance(&holder), 1_000);
+    assert_eq!(client.total_supply(), supply_before);
+    let other = Address::generate(&env);
+    assert!(client.try_transfer(&holder, &other, &10).is_err());
+}
+
+#[test]
+fn explicit_unfreeze_still_lifts_the_restriction_after_long_inactivity() {
+    let env = Env::default();
+    let (client, _, _, holder) = setup(&env);
+    client.freeze_account(&holder);
+    env.ledger().set_sequence_number(3_600);
+    assert!(client.is_frozen(&holder));
+    client.unfreeze_account(&holder);
+    assert!(!client.is_frozen(&holder));
+    let other = Address::generate(&env);
+    client.transfer(&holder, &other, &10);
+    assert_eq!(client.balance(&other), 10);
+}

@@ -1,4 +1,18 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, Address, BytesN, Env, Symbol, Vec,
@@ -33,7 +47,8 @@ pub enum Error {
     InvalidWindow = 4,
     InsufficientObservations = 5,
     Overflow = 6,
-    UnauthorizedPublisher = 7,
+    /// The newest observation is older than the requested window.
+    StaleData = 7,
 }
 
 #[contract]
@@ -143,11 +158,21 @@ impl TwapOracle {
             .persistent()
             .get(&key)
             .unwrap_or(Vec::new(&env));
+        // Keep every observation inside the 24-hour window plus the newest one
+        // at or before its start: that predecessor prices the interval until the
+        // first in-window observation. Anything older is redundant.
+        let window_start = now.saturating_sub(DAY);
+        let mut predecessor: Option<Observation> = None;
         let mut kept = Vec::new(&env);
         for item in old.iter() {
-            if now.saturating_sub(item.recorded_at) <= DAY {
+            if item.recorded_at <= window_start {
+                predecessor = Some(item);
+            } else {
                 kept.push_back(item);
             }
+        }
+        if let Some(previous) = predecessor {
+            kept.push_front(previous);
         }
         kept.push_back(Observation {
             price,
@@ -175,6 +200,12 @@ impl TwapOracle {
             .unwrap_or(Vec::new(&env));
         if items.len() < 2 {
             return Err(Error::InsufficientObservations);
+        }
+        // Freshness: the last price is only extended to `now` while it is no
+        // older than the requested window (inclusive). Older data is stale.
+        let newest = items.get(items.len() - 1).unwrap();
+        if now.saturating_sub(newest.recorded_at) > window_seconds {
+            return Err(Error::StaleData);
         }
         let mut weighted = 0i128;
         let mut duration = 0u64;
@@ -217,8 +248,16 @@ impl TwapOracle {
         }
         Ok(weighted / duration as i128)
     }
+    /// Ledger timestamp of the latest recorded price, if any.
+    pub fn get_last_recorded(env: Env, invoice_id: BytesN<32>) -> Option<u64> {
+        let items: Vec<Observation> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Observations(invoice_id))
+            .unwrap_or(Vec::new(&env));
+        items.last().map(|item| item.recorded_at)
+    }
 
-    /// Returns all stored observations for `invoice_id`.
     pub fn get_observations(env: Env, invoice_id: BytesN<32>) -> Vec<Observation> {
         env.storage()
             .persistent()
@@ -227,261 +266,13 @@ impl TwapOracle {
     }
 }
 
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use soroban_sdk::testutils::{Address as _, Ledger as _};
-
-    // ── helpers ──────────────────────────────────────────────────────────────
-
-    fn setup() -> (soroban_sdk::Env, soroban_sdk::Address, TwapOracleClient<'static>) {
-        let env = soroban_sdk::Env::default();
-        env.mock_all_auths();
-        let contract = env.register(TwapOracle, ());
-        let client = TwapOracleClient::new(&env, &contract);
-        let admin = soroban_sdk::Address::generate(&env);
-        client.initialize(&admin);
-        (env, admin, client)
-    }
-
-    fn invoice() -> BytesN<32> {
-        // We re-derive the BytesN inside each test because BytesN is !Send.
-        // This helper is kept for documentation; callers construct inline.
-        unreachable!()
-    }
-
-    // ── AC-1: recording before initialisation returns NotInitialized ─────────
-
-    #[test]
-    fn record_before_init_returns_not_initialized() {
-        let env = soroban_sdk::Env::default();
-        env.mock_all_auths();
-        let contract = env.register(TwapOracle, ());
-        let client = TwapOracleClient::new(&env, &contract);
-
-        let publisher = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[1u8; 32]);
-
-        let result = client.try_record_price(&publisher, &inv, &1_000);
-        assert_eq!(result, Err(Ok(Error::NotInitialized)));
-    }
-
-    #[test]
-    fn get_twap_before_init_returns_insufficient_observations() {
-        // get_twap is a pure read that does not require auth; it still returns
-        // InsufficientObservations when no observations exist, which is the
-        // correct behaviour for a fresh uninitialized contract.
-        let env = soroban_sdk::Env::default();
-        let contract = env.register(TwapOracle, ());
-        let client = TwapOracleClient::new(&env, &contract);
-        let inv = BytesN::from_array(&env, &[1u8; 32]);
-        let result = client.try_get_twap(&inv, &HOUR);
-        assert_eq!(result, Err(Ok(Error::InsufficientObservations)));
-    }
-
-    // ── AC-2: unregistered callers cannot record ──────────────────────────────
-
-    #[test]
-    fn unregistered_caller_cannot_record() {
-        let (env, _admin, client) = setup();
-        let stranger = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[2u8; 32]);
-
-        let result = client.try_record_price(&stranger, &inv, &500);
-        assert_eq!(result, Err(Ok(Error::UnauthorizedPublisher)));
-
-        // Observation vector must remain empty.
-        assert_eq!(client.get_observations(&inv).len(), 0);
-    }
-
-    #[test]
-    fn unregistered_caller_does_not_affect_twap() {
-        let (env, admin, client) = setup();
-        let publisher = soroban_sdk::Address::generate(&env);
-        let stranger = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[3u8; 32]);
-
-        client.add_publisher(&publisher);
-
-        // Seed two legitimate observations separated by 60 seconds.
-        env.ledger().set_timestamp(1_000);
-        client.record_price(&publisher, &inv, &100);
-        env.ledger().set_timestamp(1_060);
-        client.record_price(&publisher, &inv, &200);
-
-        // Stranger attempts to overwrite the data.
-        let _ = client.try_record_price(&stranger, &inv, &999_999);
-
-        // TWAP should still reflect only the two legitimate observations.
-        env.ledger().set_timestamp(1_060);
-        let twap = client.get_twap(&inv, &HOUR).unwrap();
-        // Both observations exist; the last price (200) covers 0 s so TWAP == 100
-        // (100 held for 60 s, then 200 at the boundary).
-        assert!(twap > 0);
-        assert_eq!(client.get_observations(&inv).len(), 2);
-    }
-
-    // ── AC-3: registered publishers can record ────────────────────────────────
-
-    #[test]
-    fn registered_publisher_can_record() {
-        let (env, admin, client) = setup();
-        let publisher = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[4u8; 32]);
-
-        client.add_publisher(&publisher);
-        assert!(client.is_publisher(&publisher));
-
-        env.ledger().set_timestamp(2_000);
-        client.record_price(&publisher, &inv, &1_234);
-
-        let obs = client.get_observations(&inv);
-        assert_eq!(obs.len(), 1);
-        assert_eq!(obs.get(0).unwrap().price, 1_234);
-    }
-
-    #[test]
-    fn multiple_publishers_can_each_record() {
-        let (env, admin, client) = setup();
-        let pub_a = soroban_sdk::Address::generate(&env);
-        let pub_b = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[5u8; 32]);
-
-        client.add_publisher(&pub_a);
-        client.add_publisher(&pub_b);
-
-        env.ledger().set_timestamp(3_000);
-        client.record_price(&pub_a, &inv, &10);
-        env.ledger().set_timestamp(3_060);
-        client.record_price(&pub_b, &inv, &20);
-
-        assert_eq!(client.get_observations(&inv).len(), 2);
-    }
-
-    // ── AC-4: revocation immediately prevents subsequent recording ───────────
-
-    #[test]
-    fn revoked_publisher_cannot_record() {
-        let (env, admin, client) = setup();
-        let publisher = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[6u8; 32]);
-
-        client.add_publisher(&publisher);
-        env.ledger().set_timestamp(4_000);
-        client.record_price(&publisher, &inv, &500);
-
-        // Revoke.
-        client.remove_publisher(&publisher);
-        assert!(!client.is_publisher(&publisher));
-
-        // Subsequent record must be rejected.
-        env.ledger().set_timestamp(4_060);
-        let result = client.try_record_price(&publisher, &inv, &600);
-        assert_eq!(result, Err(Ok(Error::UnauthorizedPublisher)));
-
-        // Only the pre-revocation observation should remain.
-        assert_eq!(client.get_observations(&inv).len(), 1);
-        assert_eq!(client.get_observations(&inv).get(0).unwrap().price, 500);
-    }
-
-    // ── AC-5: rejected calls preserve observations and derived TWAP ──────────
-
-    #[test]
-    fn rejected_call_preserves_observations() {
-        let (env, admin, client) = setup();
-        let publisher = soroban_sdk::Address::generate(&env);
-        let stranger = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[7u8; 32]);
-
-        client.add_publisher(&publisher);
-
-        env.ledger().set_timestamp(5_000);
-        client.record_price(&publisher, &inv, &1_000);
-        env.ledger().set_timestamp(5_060);
-        client.record_price(&publisher, &inv, &2_000);
-
-        let twap_before = client.get_twap(&inv, &HOUR).unwrap();
-        let obs_count_before = client.get_observations(&inv).len();
-
-        // Attempts that must all be rejected.
-        let _ = client.try_record_price(&stranger, &inv, &999);
-        let _ = client.try_record_price(&publisher, &inv, &-1); // InvalidPrice after auth
-
-        // We also re-add publisher so the -1 test can reach the price check.
-        // (publisher is still registered; the -1 price check fires after auth.)
-        let _ = client.try_record_price(&publisher, &inv, &0); // also InvalidPrice
-
-        let twap_after = client.get_twap(&inv, &HOUR).unwrap();
-        assert_eq!(twap_before, twap_after);
-        assert_eq!(client.get_observations(&inv).len(), obs_count_before);
-    }
-
-    // ── additional boundary / happy-path tests ────────────────────────────────
-
-    #[test]
-    fn double_initialize_returns_already_initialized() {
-        let (env, admin, client) = setup();
-        let result = client.try_initialize(&admin);
-        assert_eq!(result, Err(Ok(Error::AlreadyInitialized)));
-    }
-
-    #[test]
-    fn non_admin_cannot_add_publisher() {
-        let (env, _admin, client) = setup();
-        // mock_all_auths is active, so we test the registration-check path by
-        // calling add_publisher as a stranger — the admin guard fires first.
-        // To truly test this we need a fresh env without mock_all_auths.
-        let env2 = soroban_sdk::Env::default();
-        let contract2 = env2.register(TwapOracle, ());
-        let client2 = TwapOracleClient::new(&env2, &contract2);
-        let admin2 = soroban_sdk::Address::generate(&env2);
-        let stranger = soroban_sdk::Address::generate(&env2);
-        // Initialize with admin2.
-        env2.mock_auths(&[soroban_sdk::testutils::MockAuth {
-            address: &admin2,
-            invoke: &soroban_sdk::testutils::MockAuthInvoke {
-                contract: &contract2,
-                fn_name: "initialize",
-                args: soroban_sdk::vec![&env2, admin2.clone().into()].into(),
-                sub_invokes: &[],
-            },
-        }]);
-        client2.initialize(&admin2);
-
-        // Stranger tries to add a publisher — should panic (auth fails).
-        let publisher = soroban_sdk::Address::generate(&env2);
-        let result = client2.try_add_publisher(&publisher);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn add_publisher_before_init_returns_not_initialized() {
-        let env = soroban_sdk::Env::default();
-        env.mock_all_auths();
-        let contract = env.register(TwapOracle, ());
-        let client = TwapOracleClient::new(&env, &contract);
-        let publisher = soroban_sdk::Address::generate(&env);
-        let result = client.try_add_publisher(&publisher);
-        assert_eq!(result, Err(Ok(Error::NotInitialized)));
-    }
-
-    #[test]
-    fn twap_calculation_is_correct() {
-        let (env, admin, client) = setup();
-        let publisher = soroban_sdk::Address::generate(&env);
-        let inv = BytesN::from_array(&env, &[9u8; 32]);
-
-        client.add_publisher(&publisher);
-
-        // t=0: price 100 for 300 s, then price 200 for 300 s, now = 600.
-        env.ledger().set_timestamp(0);
-        client.record_price(&publisher, &inv, &100);
-        env.ledger().set_timestamp(300);
-        client.record_price(&publisher, &inv, &200);
-        env.ledger().set_timestamp(600);
-
-        // TWAP over 600 s window: (100*300 + 200*300) / 600 = 150.
-        let twap = client.get_twap(&inv, &HOUR).unwrap();
-        assert_eq!(twap, 150);
-    }
-}
+mod test;

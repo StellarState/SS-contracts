@@ -115,3 +115,9 @@ cargo audit
 ```
 
 If an advisory affects a dependency you intentionally keep, document the justification in `audit.toml` at the repo root.
+
+---
+
+## Storage
+
+See [docs/storage_guide.md](docs/storage_guide.md) for storage tiers and TTL policy and [docs/storage_reference.md](docs/storage_reference.md) for every key. After adding or changing a `StorageKey`/`DataKey` variant, run `python3 scripts/gen_storage_reference.py`.

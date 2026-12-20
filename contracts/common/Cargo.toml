@@ -1,0 +1,15 @@
+[package]
+name = "ss-common"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Shared TTL, admin and basis point helpers for StellarSettle contracts"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

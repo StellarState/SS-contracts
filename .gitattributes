@@ -1,0 +1,2 @@
+# Kept snapshot files are reviewed evidence; collapse them in diffs.
+tests/golden/** linguist-generated=true

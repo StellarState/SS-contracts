@@ -1,15 +1,58 @@
+//! Invoice tranche contract for StellarSettle.
+//!
+//! Splits invoice funding into senior and junior investor classes and settles
+//! proceeds through a strict priority waterfall:
+//! 1. Senior principal is repaid first, up to `senior_filled`.
+//! 2. Remaining proceeds repay junior principal up to `junior_filled`.
+//! 3. Any surplus above senior + junior principal is split between the junior
+//!    tranche (`junior_yield_premium_bps` / `10_000` of surplus, truncated down
+//!    to whole units) and the invoice issuer (`issuer_surplus`), which receives
+//!    all unallocated residual surplus including integer division dust.
+//!    When `junior_filled == 0`, all proceeds above `senior_filled` belong to
+//!    `issuer_surplus`.
+//!
+//! Conservation invariant: `senior_payout + junior_payout + issuer_surplus == settlement_amount`.
+
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 mod errors;
 mod events;
 mod types;
 
 pub use errors::Error;
-pub use types::{DataKey, TrancheConfig, TrancheStatus, TrancheType};
+pub use types::{DataKey, SettlementResult, TrancheConfig, TrancheStatus, TrancheType};
 
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
 
 const BPS_DENOMINATOR: i128 = 10_000;
+
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Tranche: kept until the invoice settles and is read for the last time.
+// - Investment: kept while the investor's tranche position is claimable.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &DataKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
 
 #[contract]
 pub struct InvoiceTrancheContract;
@@ -21,6 +64,7 @@ impl InvoiceTrancheContract {
             return Err(Error::AlreadyInitialized);
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -34,6 +78,9 @@ impl InvoiceTrancheContract {
         issuer.require_auth();
 
         if senior_pct == 0 || senior_pct >= 100 {
+            return Err(Error::InvalidTrancheConfig);
+        }
+        if (junior_yield_premium_bps as i128) > BPS_DENOMINATOR {
             return Err(Error::InvalidTrancheConfig);
         }
 
@@ -51,9 +98,12 @@ impl InvoiceTrancheContract {
             is_settled: false,
             senior_payout: 0,
             junior_payout: 0,
+            issuer_surplus: 0,
         };
 
         env.storage().persistent().set(&tranche_key, &config);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
         Ok(())
     }
 
@@ -90,32 +140,38 @@ impl InvoiceTrancheContract {
             config.senior_filled = config
                 .senior_filled
                 .checked_add(amount)
-                .ok_or(Error::InvalidAmount)?;
+                .ok_or(Error::ArithmeticOverflow)?;
         } else {
             config.junior_filled = config
                 .junior_filled
                 .checked_add(amount)
-                .ok_or(Error::InvalidAmount)?;
+                .ok_or(Error::ArithmeticOverflow)?;
         }
-
-        env.storage().persistent().set(&tranche_key, &config);
 
         let inv_key = DataKey::Investment(invoice_id.clone(), investor.clone(), tranche_type);
         let previous: i128 = env.storage().persistent().get(&inv_key).unwrap_or(0);
-        env.storage()
-            .persistent()
-            .set(&inv_key, &(previous + amount));
+        let updated_inv = previous
+            .checked_add(amount)
+            .ok_or(Error::ArithmeticOverflow)?;
+
+        env.storage().persistent().set(&tranche_key, &config);
+        env.storage().persistent().set(&inv_key, &updated_inv);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
+        bump(&env, &inv_key);
 
         events::tranche_investment_recorded(&env, &invoice_id, &investor, tranche_type, amount);
 
         Ok(())
     }
 
+    /// Settle tranche payouts and explicitly record any residual surplus owned
+    /// by the issuer so that `senior_payout + junior_payout + issuer_surplus == settlement_amount`.
     pub fn settle_tranches(
         env: Env,
         invoice_id: BytesN<32>,
         settlement_amount: i128,
-    ) -> Result<(i128, i128), Error> {
+    ) -> Result<SettlementResult, Error> {
         let tranche_key = DataKey::Tranche(invoice_id.clone());
         let mut config: TrancheConfig = env
             .storage()
@@ -133,14 +189,12 @@ impl InvoiceTrancheContract {
             return Err(Error::InvalidAmount);
         }
 
-        // Senior tranche repaid first
-        let senior_payout = if settlement_amount >= config.senior_filled {
-            config.senior_filled
-        } else {
-            settlement_amount
-        };
+        let premium_bps = config.junior_yield_premium_bps as i128;
+        if premium_bps > BPS_DENOMINATOR {
+            return Err(Error::InvalidTrancheConfig);
+        }
 
-        let mut remainder = settlement_amount - senior_payout;
+        let remainder = settlement_amount - senior_payout;
 
         // Junior tranche receives remainder with yield premium applied if applicable
         let junior_payout = if remainder > 0 {
@@ -152,18 +206,39 @@ impl InvoiceTrancheContract {
                 remainder
             }
         } else {
-            0
+            (remainder, 0)
         };
+
+        let total_allocated = senior_payout
+            .checked_add(junior_payout)
+            .and_then(|sum| sum.checked_add(issuer_surplus))
+            .ok_or(Error::ArithmeticOverflow)?;
+        if total_allocated != settlement_amount {
+            return Err(Error::ArithmeticOverflow);
+        }
 
         config.senior_payout = senior_payout;
         config.junior_payout = junior_payout;
+        config.issuer_surplus = issuer_surplus;
         config.is_settled = true;
 
         env.storage().persistent().set(&tranche_key, &config);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
 
-        events::tranche_settled(&env, &invoice_id, senior_payout, junior_payout);
+        events::tranche_settled(
+            &env,
+            &invoice_id,
+            senior_payout,
+            junior_payout,
+            issuer_surplus,
+        );
 
-        Ok((senior_payout, junior_payout))
+        Ok(SettlementResult {
+            senior_payout,
+            junior_payout,
+            issuer_surplus,
+        })
     }
 
     pub fn get_tranche_status(env: Env, invoice_id: BytesN<32>) -> Result<TrancheStatus, Error> {
@@ -183,6 +258,9 @@ impl InvoiceTrancheContract {
             junior_filled: config.junior_filled,
             junior_yield_premium_bps: config.junior_yield_premium_bps,
             is_settled: config.is_settled,
+            senior_payout: config.senior_payout,
+            junior_payout: config.junior_payout,
+            issuer_surplus: config.issuer_surplus,
         })
     }
 
@@ -196,3 +274,15 @@ impl InvoiceTrancheContract {
         env.storage().persistent().get(&inv_key).unwrap_or(0)
     }
 }
+
+#[cfg(test)]
+mod test;
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

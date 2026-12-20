@@ -79,3 +79,19 @@ soroban contract invoke --id <CONTRACT_ID> --source admin --network testnet --co
 - Contract source: [`contracts/invoice-escrow/src/lib.rs`](../contracts/invoice-escrow/src/lib.rs)
 - Error catalog: [`docs/error_catalog.md`](error_catalog.md)
 - State machine spec: [`docs/state-machine.md`](state-machine.md)
+
+---
+
+## Automated regression check
+
+`.github/workflows/benchmarks.yml` runs the `benchmarks` tests of `invoice-escrow`,
+`invoice-token`, `payment-distributor` and `secondary-market` on the pull request
+and on the base branch, then `scripts/compare_benchmarks.py` compares them.
+
+- Each benchmark prints `[bench] <name>: cpu=<instructions>, mem=<bytes>`.
+- A failing benchmark test fails the job; failures are no longer discarded.
+- CPU or memory growth above `BENCH_THRESHOLD_PERCENT` (10) on an existing
+  benchmark fails the job. New benchmarks are reported but cannot regress.
+- The summary is added to the job summary and posted as a pull request comment.
+
+Run one locally with `cargo test --package invoice-token -- benchmarks --nocapture`.

@@ -15,5 +15,6 @@ soroban-sdk = { workspace = true }
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
 invoice-token = { path = "../invoice-token" }
-referral = { path = "../referral" }
+payment-distributor = { path = "../payment-distributor" }
+
 proptest = { workspace = true }

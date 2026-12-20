@@ -26,6 +26,15 @@ pub enum StorageKey {
     FeePromotion,
     /// Persistent: per-recipient payout recovery receipt by payout_id.
     PayoutRec(soroban_sdk::BytesN<32>),
+    /// Persistent: total amount of a token reserved for pending invoice payouts.
+    TokenReserved(soroban_sdk::Address),
+    /// Persistent: amount of a token reserved for one invoice of one escrow
+    /// (escrow, token, invoice).
+    InvoiceReserve(
+        soroban_sdk::Address,
+        soroban_sdk::Address,
+        soroban_sdk::Symbol,
+    ),
 }
 
 #[contracttype]

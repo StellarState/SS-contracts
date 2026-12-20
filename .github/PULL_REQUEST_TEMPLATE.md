@@ -31,6 +31,7 @@ Closes #<!-- issue number -->
 - [ ] I have added tests that prove my fix is effective or that my feature works
 - [ ] New and existing unit tests pass locally with my changes
 - [ ] Any dependent changes have been merged and published
+- [ ] If this changes fund flows, privileged roles or invariants, I updated `docs/threat_model.md`
 
 ## Testing
 

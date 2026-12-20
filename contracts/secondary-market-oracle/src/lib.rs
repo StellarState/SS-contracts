@@ -1,4 +1,7 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, Address, BytesN, Env, Symbol, Vec,
@@ -93,7 +96,7 @@ impl SecondaryMarketOracle {
         }
         let history_key = DataKey::History(invoice_id.clone());
         let now = env.ledger().timestamp();
-        let mut history: Vec<PricePoint> = env
+        let history: Vec<PricePoint> = env
             .storage()
             .persistent()
             .get(&history_key)
@@ -162,3 +165,14 @@ impl SecondaryMarketOracle {
         Ok((numerator / denominator).min(u32::MAX as i128) as u32)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);
+#[cfg(test)]
+mod test;

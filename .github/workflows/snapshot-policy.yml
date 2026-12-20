@@ -1,0 +1,13 @@
+name: Snapshot Policy
+
+on:
+  pull_request:
+    branches: [dev]
+
+jobs:
+  snapshot-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check tracked test snapshots
+        run: bash scripts/check_snapshots.sh

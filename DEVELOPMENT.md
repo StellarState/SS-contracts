@@ -30,6 +30,32 @@ bash scripts/check-toolchain-sync.sh
 
 ---
 
+## ✅ Validating Your Environment
+
+Run the validator before your first build or when setup breaks:
+
+```bash
+bash scripts/check-dev-env.sh
+```
+
+It checks the operating system, the Rust toolchain pinned in `rust-toolchain.toml`,
+the required WASM targets and the Stellar CLI (`22.0.0`). It reads versions only:
+no network access, no downloads, no contract calls. Each failure prints the command
+that fixes it, and the exit code says which kind of problem it was:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Environment is ready |
+| `2` | Unsupported operating system |
+| `10` | A required tool is missing |
+| `11` | Wrong version, or the pinned toolchain is not installed |
+| `12` | A required WASM target is missing |
+
+CI runs the same script (`--skip-cli`) against the toolchain from `rust-toolchain.toml`,
+so local and CI versions come from one place.
+
+---
+
 ## 🔐 Dependency Vulnerability Triage
 
 CI runs `cargo audit` on every Pull Request targeting `dev` and every push to `dev`. When an advisory is reported:
