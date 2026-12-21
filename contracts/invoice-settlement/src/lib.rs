@@ -16,21 +16,35 @@ use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, Vec};
 
 const MAX_FEE_BPS: u32 = 10_000;
 
+/// Refresh instance config keys on every state-changing entrypoint.
+fn bump_instance(env: &Env) {
+    ss_common::ttl::extend_instance(env);
+}
+
+/// Refresh persistent settlement records using the shared retention policy.
+fn bump_persistent(env: &Env, key: &StorageKey) {
+    ss_common::ttl::extend_persistent(env, key);
+}
+
 fn admin(env: &Env) -> Result<Address, Error> {
     ss_common::admin::get(env, &StorageKey::Admin).ok_or(Error::NotInitialized)
 }
 
 fn invoice(env: &Env, invoice_id: &BytesN<32>) -> Result<SettlementInvoice, Error> {
-    env.storage()
+    let key = StorageKey::Invoice(invoice_id.clone());
+    let data = env
+        .storage()
         .persistent()
-        .get(&StorageKey::Invoice(invoice_id.clone()))
-        .ok_or(Error::InvoiceNotFound)
+        .get(&key)
+        .ok_or(Error::InvoiceNotFound)?;
+    bump_persistent(env, &key);
+    Ok(data)
 }
 
 fn save_invoice(env: &Env, data: &SettlementInvoice) {
-    env.storage()
-        .persistent()
-        .set(&StorageKey::Invoice(data.invoice_id.clone()), data);
+    let key = StorageKey::Invoice(data.invoice_id.clone());
+    env.storage().persistent().set(&key, data);
+    bump_persistent(env, &key);
 }
 
 fn fee_for(env: &Env, amount: i128) -> Result<i128, Error> {
@@ -96,6 +110,7 @@ impl InvoiceSettlement {
             .instance()
             .set(&StorageKey::Treasury, &treasury);
         env.storage().instance().set(&StorageKey::FeeBps, &fee_bps);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -107,6 +122,7 @@ impl InvoiceSettlement {
         outstanding_balance: i128,
         holders: Vec<HolderShare>,
     ) -> Result<(), Error> {
+        bump_instance(&env);
         admin(&env)?;
         issuer.require_auth();
         if env
@@ -162,11 +178,14 @@ impl InvoiceSettlement {
         if data.settlement_evidence_hash.is_some() {
             return Err(Error::EvidenceAlreadySet);
         }
+        bump_instance(&env);
         let evidence_key = StorageKey::EvidenceUsed(evidence_hash.clone());
         if env.storage().persistent().has(&evidence_key) {
+            bump_persistent(&env, &evidence_key);
             return Err(Error::EvidenceAlreadyUsed);
         }
         env.storage().persistent().set(&evidence_key, &invoice_id);
+        bump_persistent(&env, &evidence_key);
         data.payer = Some(payer.clone());
         data.settlement_evidence_hash = Some(evidence_hash.clone());
         save_invoice(&env, &data);
@@ -181,6 +200,7 @@ impl InvoiceSettlement {
         payer: Address,
         evidence_hash: BytesN<32>,
     ) -> Result<(), Error> {
+        bump_instance(&env);
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
@@ -209,16 +229,17 @@ impl InvoiceSettlement {
     }
 
     pub fn distribute_payouts(env: Env, invoice_id: BytesN<32>) -> Result<i128, Error> {
+        bump_instance(&env);
         let mut data = invoice(&env, &invoice_id)?;
         if data.repaid_amount <= 0 {
             return Err(Error::NothingToDistribute);
         }
-        if data.distributed
-            || env
-                .storage()
-                .persistent()
-                .has(&StorageKey::PayoutDone(invoice_id.clone()))
-        {
+        let payout_key = StorageKey::PayoutDone(invoice_id.clone());
+        let payout_done = env.storage().persistent().has(&payout_key);
+        if payout_done {
+            bump_persistent(&env, &payout_key);
+        }
+        if data.distributed || payout_done {
             return Err(Error::AlreadyDistributed);
         }
 
@@ -252,9 +273,8 @@ impl InvoiceSettlement {
 
         data.distributed = true;
         save_invoice(&env, &data);
-        env.storage()
-            .persistent()
-            .set(&StorageKey::PayoutDone(invoice_id.clone()), &true);
+        env.storage().persistent().set(&payout_key, &true);
+        bump_persistent(&env, &payout_key);
         events::settlement_complete(&env, &invoice_id, distributed, fee, data.repaid_amount);
         Ok(distributed)
     }

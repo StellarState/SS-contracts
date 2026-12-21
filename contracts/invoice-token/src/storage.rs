@@ -4,6 +4,40 @@ use soroban_sdk::{Address, Symbol, Vec};
 
 use crate::types::{AllowanceData, OwnershipHistoryRecord, StorageKey, TokenMetadata};
 
+/// Longest allowance window retained without restoration (~180 days at 5s/ledger).
+///
+/// Longer advertised windows are accepted, but the entry's TTL is capped at
+/// this distance and a client must restore the entry before using the still
+/// logically-live allowance after archival. Restoration keeps the stored amount
+/// and expiration ledger; those values, not TTL, decide authorization.
+pub const MAX_SUPPORTED_ALLOWANCE_WINDOW: u32 = 3_110_400;
+/// Refresh an entry whenever its remaining TTL is even one ledger short of
+/// the supported window, so retained state never outlives the advertised grant.
+const ALLOWANCE_TTL_REFRESH_MARGIN: u32 = 1;
+
+/// Refresh persistent state for a logically-live allowance using relative TTL
+/// distances. `extend_ttl` takes distances from the current ledger, not an
+/// absolute live-until ledger, so passing `expiration_ledger` directly would be
+/// invalid. The target is clamped to the supported window and to the network
+/// maximum; clients must restore longer-lived grants after archival.
+fn refresh_allowance_ttl(env: &soroban_sdk::Env, key: &StorageKey, expiration_ledger: u32) {
+    let current_ledger = env.ledger().sequence();
+    if expiration_ledger <= current_ledger {
+        return;
+    }
+    let window = expiration_ledger - current_ledger;
+    let extend_to = window
+        .min(MAX_SUPPORTED_ALLOWANCE_WINDOW)
+        .min(env.storage().max_ttl());
+    if extend_to == 0 {
+        return;
+    }
+    let threshold = extend_to.saturating_sub(ALLOWANCE_TTL_REFRESH_MARGIN);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, threshold, extend_to);
+}
+
 /// Load token metadata from instance storage.
 pub fn get_metadata(env: &soroban_sdk::Env) -> Option<TokenMetadata> {
     env.storage().instance().get(&StorageKey::Metadata)
@@ -133,6 +167,7 @@ pub fn set_allowance(
                 expiration_ledger,
             },
         );
+        refresh_allowance_ttl(env, &key, expiration_ledger);
     }
 }
 
@@ -142,9 +177,12 @@ pub fn get_allowance_data(
     from: &Address,
     spender: &Address,
 ) -> Option<AllowanceData> {
-    env.storage()
-        .persistent()
-        .get(&StorageKey::Allowance(from.clone(), spender.clone()))
+    let key = StorageKey::Allowance(from.clone(), spender.clone());
+    let data: Option<AllowanceData> = env.storage().persistent().get(&key);
+    if let Some(ref allowance) = data {
+        refresh_allowance_ttl(env, &key, allowance.expiration_ledger);
+    }
+    data
 }
 
 // ==================== Fee (Issue #113) ====================
@@ -256,5 +294,6 @@ pub fn extend_allowance_expiration(
     if let Some(mut data) = env.storage().persistent().get::<_, AllowanceData>(&key) {
         data.expiration_ledger = new_expiration_ledger;
         env.storage().persistent().set(&key, &data);
+        refresh_allowance_ttl(env, &key, new_expiration_ledger);
     }
 }
