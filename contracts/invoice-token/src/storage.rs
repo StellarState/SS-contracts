@@ -4,6 +4,10 @@ use soroban_sdk::{Address, Symbol, Vec};
 
 use crate::types::{AllowanceData, OwnershipHistoryRecord, StorageKey, TokenMetadata};
 
+/// Remaining lifetime, in ledgers, restored to an account's entries on access.
+/// This is a distance from the current ledger, not an expiration ledger number.
+const ACCOUNT_TTL_LEDGERS: u32 = 1_000;
+
 /// Load token metadata from instance storage.
 pub fn get_metadata(env: &soroban_sdk::Env) -> Option<TokenMetadata> {
     env.storage().instance().get(&StorageKey::Metadata)
@@ -46,18 +50,18 @@ pub fn get_balance(env: &soroban_sdk::Env, addr: &Address) -> i128 {
 /// frozen": reading archived persistent state fails until it is restored, so
 /// transfer and burn guards cannot treat unavailable metadata as permission.
 /// Clients restore the `Frozen` key together with the `Balance` key.
+///
+/// Balance reads and writes share this policy: an entry with fewer than
+/// `ACCOUNT_TTL_LEDGERS` ledgers left is extended back to that many, capped at
+/// the network maximum (#697).
 fn bump_account(env: &soroban_sdk::Env, addr: &Address) {
-    let current_ledger = env.ledger().sequence();
+    let ttl = ACCOUNT_TTL_LEDGERS.min(env.storage().max_ttl());
     for key in [
         StorageKey::Balance(addr.clone()),
         StorageKey::Frozen(addr.clone()),
     ] {
         if env.storage().persistent().has(&key) {
-            env.storage().persistent().extend_ttl(
-                &key,
-                current_ledger + 1_000,
-                current_ledger + 1_000,
-            );
+            env.storage().persistent().extend_ttl(&key, ttl, ttl);
         }
     }
 }
@@ -72,6 +76,7 @@ pub fn set_balance(env: &soroban_sdk::Env, addr: &Address, amount: i128) {
         env.storage()
             .persistent()
             .set(&StorageKey::Balance(addr.clone()), &amount);
+        bump_account(env, addr);
     }
 }
 
