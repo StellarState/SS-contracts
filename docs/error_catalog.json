@@ -1,5 +1,29 @@
 {
   "contracts": {
+    "accreditation-expiry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "AccreditationExpired"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "AccreditationNotFound"
+        }
+      ]
+    },
     "accreditation-registry": {
       "Error": [
         {
@@ -70,6 +94,15 @@
           "code": 9,
           "doc": "A page limit of zero, or a configured limit outside `1..=MAX_SCAN_PAGE_LIMIT`.",
           "name": "InvalidPageLimit"
+        }
+      ]
+    },
+    "alert-subscription": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "PreferenceMissing"
         }
       ]
     },
@@ -318,6 +351,25 @@
         }
       ]
     },
+    "circuit-breaker": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "CircuitBreakerActive"
+        }
+      ]
+    },
     "collateral": {
       "Error": [
         {
@@ -486,6 +538,50 @@
           "code": 7,
           "doc": "",
           "name": "AcknowledgementRequired"
+        }
+      ]
+    },
+    "default-resolution": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "InvoiceAlreadyDefaulted"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 5,
+          "doc": "",
+          "name": "RecoveryAlreadyDistributed"
+        },
+        {
+          "code": 6,
+          "doc": "",
+          "name": "InvoiceNotDefaulted"
+        },
+        {
+          "code": 7,
+          "doc": "",
+          "name": "HoldersNotFound"
+        },
+        {
+          "code": 8,
+          "doc": "",
+          "name": "NoFractionHolders"
         }
       ]
     },
@@ -2908,6 +3004,30 @@
         }
       ]
     },
+    "ipfs_registry": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "NotIssuer"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "InvoiceNotFound"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "DocumentsNotFound"
+        },
+        {
+          "code": 4,
+          "doc": "",
+          "name": "DocumentNotFound"
+        }
+      ]
+    },
     "issuer-tier-registry": {
       "Error": [
         {
@@ -2973,6 +3093,25 @@
           "code": 4,
           "doc": "",
           "name": "NotAttested"
+        }
+      ]
+    },
+    "kyc-tiers": {
+      "Error": [
+        {
+          "code": 1,
+          "doc": "",
+          "name": "AlreadyInitialized"
+        },
+        {
+          "code": 2,
+          "doc": "",
+          "name": "NotInitialized"
+        },
+        {
+          "code": 3,
+          "doc": "",
+          "name": "LimitExceeded"
         }
       ]
     },

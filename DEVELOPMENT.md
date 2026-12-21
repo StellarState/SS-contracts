@@ -39,7 +39,7 @@ bash scripts/check-dev-env.sh
 ```
 
 It checks the operating system, the Rust toolchain pinned in `rust-toolchain.toml`,
-the required WASM targets and the Stellar CLI (`22.0.0`). It reads versions only:
+the required WASM targets and the Stellar CLI (`27.0.0`). It reads versions only:
 no network access, no downloads, no contract calls. Each failure prints the command
 that fixes it, and the exit code says which kind of problem it was:
 
@@ -73,7 +73,7 @@ Run `cargo install cargo-audit --locked` once locally if the `cargo audit` comma
 
 ### 1. Requirements
 - Rust stable toolchain (`1.80+`) with target `wasm32v1-none` (see `rust-toolchain.toml`)
-- Stellar CLI / Soroban CLI (`stellar-cli` / `soroban-cli` pinned to `22.0.0`)
+- Stellar CLI / Soroban CLI (`stellar-cli` / `soroban-cli` pinned to `27.0.0`)
 - `cargo-tarpaulin` (optional, for code coverage reports)
 
 ### 2. Standard Commands

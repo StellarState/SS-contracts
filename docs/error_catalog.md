@@ -5,6 +5,15 @@ enums in `contracts/*/src`. Do not edit by hand; CI fails when it is stale.
 The same data is available as [error_catalog.json](error_catalog.json).
 Resolution guidance for the core contracts is in [error_resolution.md](error_resolution.md).
 
+## accreditation-expiry (`Error`)
+
+| Code | Variant | Description |
+| ---: | --- | --- |
+| 1 | `AlreadyInitialized` |  |
+| 2 | `NotInitialized` |  |
+| 3 | `AccreditationExpired` |  |
+| 4 | `AccreditationNotFound` |  |
+
 ## accreditation-registry (`Error`)
 
 | Code | Variant | Description |
@@ -27,6 +36,12 @@ Resolution guidance for the core contracts is in [error_resolution.md](error_res
 | 7 | `StaleSweep` | The supplied sweep id is not the current sweep (it was superseded or never existed). |
 | 8 | `InvalidCursor` | The cursor points past the sweep's scanned frontier or its membership snapshot. |
 | 9 | `InvalidPageLimit` | A page limit of zero, or a configured limit outside `1..=MAX_SCAN_PAGE_LIMIT`. |
+
+## alert-subscription (`Error`)
+
+| Code | Variant | Description |
+| ---: | --- | --- |
+| 1 | `PreferenceMissing` |  |
 
 ## auditor-attestation (`Error`)
 
@@ -98,6 +113,14 @@ Resolution guidance for the core contracts is in [error_resolution.md](error_res
 | 4 | `InvalidSubCategory` |  |
 | 5 | `Unauthorized` |  |
 
+## circuit-breaker (`Error`)
+
+| Code | Variant | Description |
+| ---: | --- | --- |
+| 1 | `AlreadyInitialized` |  |
+| 2 | `NotInitialized` |  |
+| 3 | `CircuitBreakerActive` |  |
+
 ## collateral (`Error`)
 
 | Code | Variant | Description |
@@ -148,6 +171,19 @@ Resolution guidance for the core contracts is in [error_resolution.md](error_res
 | 5 | `InvoiceExists` |  |
 | 6 | `InvoiceNotFound` |  |
 | 7 | `AcknowledgementRequired` |  |
+
+## default-resolution (`Error`)
+
+| Code | Variant | Description |
+| ---: | --- | --- |
+| 1 | `AlreadyInitialized` |  |
+| 2 | `NotInitialized` |  |
+| 3 | `InvoiceAlreadyDefaulted` |  |
+| 4 | `InvoiceNotFound` |  |
+| 5 | `RecoveryAlreadyDistributed` |  |
+| 6 | `InvoiceNotDefaulted` |  |
+| 7 | `HoldersNotFound` |  |
+| 8 | `NoFractionHolders` |  |
 
 ## dividend-reinvestment (`Error`)
 
@@ -805,6 +841,15 @@ Resolution guidance for the core contracts is in [error_resolution.md](error_res
 | 9 | `AlreadySettled` |  |
 | 10 | `ArithmeticOverflow` |  |
 
+## ipfs_registry (`Error`)
+
+| Code | Variant | Description |
+| ---: | --- | --- |
+| 1 | `NotIssuer` |  |
+| 2 | `InvoiceNotFound` |  |
+| 3 | `DocumentsNotFound` |  |
+| 4 | `DocumentNotFound` |  |
+
 ## issuer-tier-registry (`Error`)
 
 | Code | Variant | Description |
@@ -826,6 +871,14 @@ Resolution guidance for the core contracts is in [error_resolution.md](error_res
 | 2 | `NotInitialized` |  |
 | 3 | `InvalidExpiry` |  |
 | 4 | `NotAttested` |  |
+
+## kyc-tiers (`Error`)
+
+| Code | Variant | Description |
+| ---: | --- | --- |
+| 1 | `AlreadyInitialized` |  |
+| 2 | `NotInitialized` |  |
+| 3 | `LimitExceeded` |  |
 
 ## kyc-whitelist (`Error`)
 

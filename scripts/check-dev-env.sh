@@ -27,7 +27,7 @@ set -uo pipefail
 
 # Pinned versions. Keep in step with DEVELOPMENT.md.
 MIN_RUST_VERSION="1.80.0"
-STELLAR_CLI_VERSION="22.0.0"
+STELLAR_CLI_VERSION="27.0.0"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
