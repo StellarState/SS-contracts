@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::testutils::{Address as _, Events, Ledger as _};
 use soroban_sdk::{vec, Address, Env, String, Symbol, TryFromVal, Val, Vec};
 
 use crate::{TimelockContract, TimelockContractClient, TimelockError, MIN_DELAY_SECONDS};
@@ -155,9 +155,8 @@ fn execute_change_is_rejected_before_the_delay_and_allowed_at_it() {
     c.env.ledger().set_timestamp(NOW + MIN_DELAY_SECONDS);
     c.client.execute_change(&id);
     assert!(c.env.auths().is_empty());
-    assert_eq!(c.client.get_pending_changes().len(), 0);
-
     let (topics, data) = find_event(&c.env, "ChangeExecuted").expect("ChangeExecuted event");
+    assert_eq!(c.client.get_pending_changes().len(), 0);
     assert_eq!(
         u64::try_from_val(&c.env, &topics.get(1).unwrap()).unwrap(),
         id
@@ -204,12 +203,11 @@ fn cancel_change_removes_it_from_pending_and_emits_event() {
     let second = c.propose();
     c.client.cancel_change(&c.admin, &first);
     assert_eq!(c.env.auths()[0].0, c.admin);
+    let (topics, data) = find_event(&c.env, "ChangeCancelled").expect("ChangeCancelled event");
 
     let pending = c.client.get_pending_changes();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending.get(0).unwrap().proposal_id, second);
-
-    let (topics, data) = find_event(&c.env, "ChangeCancelled").expect("ChangeCancelled event");
     assert_eq!(
         u64::try_from_val(&c.env, &topics.get(1).unwrap()).unwrap(),
         first

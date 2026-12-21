@@ -18,12 +18,13 @@ use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, Address, Env, String, Symbol, Vec,
 };
 
-/// Issue #586: Timelock contract for sensitive admin parameter changes
+/// Issue #586 / #938: Canonical timelock for sensitive admin parameter changes.
 ///
 /// Wraps all sensitive protocol parameter changes behind a timelock requiring
-/// a minimum delay (48h) between proposal and execution.
+/// a minimum delay (48h by default) between proposal and execution.
+/// `timelock-controller` is deprecated; see `docs/issue-938-timelock-consolidation.md`.
 
-const MIN_DELAY_SECONDS: u64 = 172800; // 48 hours
+pub const MIN_DELAY_SECONDS: u64 = 172800; // 48 hours
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -34,6 +35,9 @@ pub enum TimelockError {
     ProposalNotFound = 3,
     ProposalAlreadyExecuted = 4,
     ProposalCancelled = 5,
+    AlreadyInitialized = 6,
+    NotInitialized = 7,
+    InvalidDelay = 8,
 }
 
 #[contracttype]
@@ -54,6 +58,7 @@ pub enum DataKey {
     Admin,
     ProposalCount,
     Proposal(u64),
+    MinDelay,
 }
 
 #[contract]
@@ -61,9 +66,44 @@ pub struct TimelockContract;
 
 #[contractimpl]
 impl TimelockContract {
-    pub fn initialize(env: Env, admin: Address) {
+    pub fn initialize(env: Env, admin: Address) -> Result<(), TimelockError> {
+        if env.storage().instance().has(&DataKey::Admin) {
+            return Err(TimelockError::AlreadyInitialized);
+        }
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::ProposalCount, &0u64);
+        env.storage()
+            .instance()
+            .set(&DataKey::MinDelay, &MIN_DELAY_SECONDS);
+        Ok(())
+    }
+
+    /// Admin-only: update the minimum delay applied to newly proposed changes.
+    /// Pending proposals keep the eta recorded when they were proposed.
+    pub fn set_min_delay(env: Env, admin: Address, new_delay: u64) -> Result<(), TimelockError> {
+        admin.require_auth();
+        Self::require_admin(&env, &admin)?;
+        if new_delay == 0 {
+            return Err(TimelockError::InvalidDelay);
+        }
+        env.storage().instance().set(&DataKey::MinDelay, &new_delay);
+        Ok(())
+    }
+
+    /// View: current minimum delay in seconds.
+    pub fn get_min_delay(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get(&DataKey::MinDelay)
+            .unwrap_or(MIN_DELAY_SECONDS)
+    }
+
+    /// View: current admin.
+    pub fn get_admin(env: Env) -> Result<Address, TimelockError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(TimelockError::NotInitialized)
     }
 
     /// Propose a parameter change (admin only)
@@ -75,7 +115,7 @@ impl TimelockContract {
         params: Vec<String>,
     ) -> u64 {
         admin.require_auth();
-        Self::require_admin(&env, &admin);
+        Self::require_admin(&env, &admin).expect("Not admin");
 
         let proposal_id: u64 = env
             .storage()
@@ -85,7 +125,8 @@ impl TimelockContract {
 
         let next_id = proposal_id + 1;
         let current_time = env.ledger().timestamp();
-        let eta = current_time + MIN_DELAY_SECONDS;
+        let delay = Self::get_min_delay(env.clone());
+        let eta = current_time + delay;
 
         let change = Change {
             proposal_id: next_id,
@@ -154,7 +195,7 @@ impl TimelockContract {
     /// Cancel a pending proposal (admin only)
     pub fn cancel_change(env: Env, admin: Address, proposal_id: u64) -> Result<(), TimelockError> {
         admin.require_auth();
-        Self::require_admin(&env, &admin);
+        Self::require_admin(&env, &admin)?;
 
         let change: Change = env
             .storage()
@@ -184,6 +225,14 @@ impl TimelockContract {
         Ok(())
     }
 
+    /// View: a single change by proposal id, including executed or cancelled ones.
+    pub fn get_change(env: Env, proposal_id: u64) -> Result<Change, TimelockError> {
+        env.storage()
+            .instance()
+            .get(&DataKey::Proposal(proposal_id))
+            .ok_or(TimelockError::ProposalNotFound)
+    }
+
     /// Get all pending (not executed, not cancelled) changes
     pub fn get_pending_changes(env: Env) -> Vec<Change> {
         let count: u64 = env
@@ -209,16 +258,17 @@ impl TimelockContract {
         pending
     }
 
-    fn require_admin(env: &Env, address: &Address) {
+    fn require_admin(env: &Env, address: &Address) -> Result<(), TimelockError> {
         let admin: Address = env
             .storage()
             .instance()
             .get(&DataKey::Admin)
-            .expect("Admin not set");
+            .ok_or(TimelockError::NotInitialized)?;
 
         if admin != *address {
-            panic!("Not admin");
+            return Err(TimelockError::NotAdmin);
         }
+        Ok(())
     }
 }
 
