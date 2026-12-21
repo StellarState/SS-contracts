@@ -1,0 +1,12 @@
+{
+  "name": "@stellarsettle/contract-clients",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generated Soroban clients for every deployable StellarSettle contract. Publish this version with the GitHub release tag.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.7.3"
+  }
+}

@@ -20,8 +20,15 @@ mod types;
 #[cfg(test)]
 mod test;
 
-use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
+use soroban_sdk::{contract, contracterror, contractimpl, Address, Env, Vec};
 pub use types::{AlertPreference, EventType, StorageKey};
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Error {
+    PreferenceMissing = 1,
+}
 
 #[contract]
 pub struct AlertSubscription;
@@ -55,7 +62,11 @@ impl AlertSubscription {
     /// Wallet-only: update alert preferences. Event types that are not listed
     /// keep their current value. Emits `AlertPreferenceUpdated` with the
     /// preferences whose value actually changed.
-    pub fn set_alert_preferences(env: Env, wallet: Address, preferences: Vec<AlertPreference>) {
+    pub fn set_alert_preferences(
+        env: Env,
+        wallet: Address,
+        preferences: Vec<AlertPreference>,
+    ) -> Result<(), Error> {
         wallet.require_auth();
 
         let mut current = load_preferences(&env, &wallet);
@@ -63,7 +74,7 @@ impl AlertSubscription {
 
         for pref in preferences.iter() {
             for i in 0..current.len() {
-                let existing = current.get(i).unwrap();
+                let existing = current.get(i).ok_or(Error::PreferenceMissing)?;
                 if existing.event_type == pref.event_type {
                     if existing.enabled != pref.enabled {
                         current.set(i, pref.clone());
@@ -81,6 +92,7 @@ impl AlertSubscription {
         if !changed.is_empty() {
             events::alert_preference_updated(&env, &wallet, &changed);
         }
+        Ok(())
     }
 
     /// View: all preferences for a wallet (all enabled by default).

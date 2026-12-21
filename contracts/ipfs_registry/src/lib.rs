@@ -14,7 +14,19 @@
     clippy::implicit_saturating_sub
 )]
 
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, String, Symbol, Vec};
+use soroban_sdk::{
+    contract, contracterror, contractimpl, contracttype, Address, Env, String, Symbol, Vec,
+};
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Error {
+    NotIssuer = 1,
+    InvoiceNotFound = 2,
+    DocumentsNotFound = 3,
+    DocumentNotFound = 4,
+}
 
 /// Issue #580: IPFS document hash registry for invoice verification
 ///
@@ -68,7 +80,7 @@ impl IpfsRegistryContract {
         invoice_id: u64,
         doc_type: DocumentType,
         ipfs_hash: String,
-    ) -> u64 {
+    ) -> Result<u64, Error> {
         issuer.require_auth();
 
         // Store issuer if first document
@@ -82,9 +94,9 @@ impl IpfsRegistryContract {
                 .storage()
                 .persistent()
                 .get(&DataKey::Issuer(invoice_id))
-                .unwrap();
+                .ok_or(Error::InvoiceNotFound)?;
             if stored_issuer != issuer {
-                panic!("Not the issuer");
+                return Err(Error::NotIssuer);
             }
         }
 
@@ -137,7 +149,7 @@ impl IpfsRegistryContract {
             (next_doc_id, ipfs_hash),
         );
 
-        next_doc_id
+        Ok(next_doc_id)
     }
 
     /// Get all documents for an invoice
@@ -155,7 +167,7 @@ impl IpfsRegistryContract {
         invoice_id: u64,
         doc_id: u64,
         new_hash: String,
-    ) {
+    ) -> Result<(), Error> {
         issuer.require_auth();
 
         // Verify issuer
@@ -163,10 +175,10 @@ impl IpfsRegistryContract {
             .storage()
             .persistent()
             .get(&DataKey::Issuer(invoice_id))
-            .expect("Invoice not found");
+            .ok_or(Error::InvoiceNotFound)?;
 
         if stored_issuer != issuer {
-            panic!("Not the issuer");
+            return Err(Error::NotIssuer);
         }
 
         // Get documents
@@ -174,7 +186,7 @@ impl IpfsRegistryContract {
             .storage()
             .persistent()
             .get(&DataKey::Documents(invoice_id))
-            .expect("Documents not found");
+            .ok_or(Error::DocumentsNotFound)?;
 
         // Find and update the document
         let mut found = false;
@@ -215,7 +227,7 @@ impl IpfsRegistryContract {
         }
 
         if !found {
-            panic!("Document not found");
+            return Err(Error::DocumentNotFound);
         }
 
         env.storage()
@@ -227,6 +239,7 @@ impl IpfsRegistryContract {
             (Symbol::new(&env, "DocumentUpdated"), invoice_id),
             (doc_id, new_hash),
         );
+        Ok(())
     }
 
     /// Get version history for a document

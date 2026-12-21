@@ -8,7 +8,21 @@
 #![allow(dead_code)]
 #![allow(deprecated, unused_variables, unused_mut, dead_code, clippy::too_many_arguments, clippy::needless_borrows_for_generic_args, clippy::len_zero, clippy::collapsible_if, clippy::unnecessary_cast, clippy::implicit_saturating_sub)]
 
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, Vec};
+use soroban_sdk::{contract, contracterror, contractimpl, contracttype, symbol_short, Address, Env, Vec};
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Error {
+    AlreadyInitialized = 1,
+    NotInitialized = 2,
+    InvoiceAlreadyDefaulted = 3,
+    InvoiceNotFound = 4,
+    RecoveryAlreadyDistributed = 5,
+    InvoiceNotDefaulted = 6,
+    HoldersNotFound = 7,
+    NoFractionHolders = 8,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 #[contracttype]
@@ -46,14 +60,22 @@ pub enum DataKey {
 #[contract]
 pub struct DefaultResolutionContract;
 
+fn admin(env: &Env) -> Result<Address, Error> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Admin)
+        .ok_or(Error::NotInitialized)
+}
+
 #[contractimpl]
 impl DefaultResolutionContract {
     /// Initialize the contract with an admin
-    pub fn initialize(env: Env, admin: Address) {
+    pub fn initialize(env: Env, admin_addr: Address) -> Result<(), Error> {
         if env.storage().instance().has(&DataKey::Admin) {
-            panic!("Already initialized");
+            return Err(Error::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&DataKey::Admin, &admin_addr);
+        Ok(())
     }
 
     /// Declare an invoice as defaulted (admin-only)
@@ -62,15 +84,15 @@ impl DefaultResolutionContract {
         invoice_id: u64,
         collateral_amount: i128,
         holders: Vec<FractionHolder>,
-    ) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+    ) -> Result<(), Error> {
+        let admin = admin(&env)?;
         admin.require_auth();
 
         let invoice_key = DataKey::Invoice(invoice_id);
 
         // Check if invoice already defaulted
         if env.storage().persistent().has(&invoice_key) {
-            panic!("Invoice already defaulted");
+            return Err(Error::InvoiceAlreadyDefaulted);
         }
 
         // Create defaulted invoice record
@@ -92,11 +114,12 @@ impl DefaultResolutionContract {
         // Emit event
         env.events()
             .publish((symbol_short!("defaulted"), invoice_id), collateral_amount);
+        Ok(())
     }
 
     /// Distribute recovery amount pro-rata to fraction holders
-    pub fn distribute_recovery(env: Env, invoice_id: u64, recovery_amount: i128) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+    pub fn distribute_recovery(env: Env, invoice_id: u64, recovery_amount: i128) -> Result<(), Error> {
+        let admin = admin(&env)?;
         admin.require_auth();
 
         let invoice_key = DataKey::Invoice(invoice_id);
@@ -105,14 +128,14 @@ impl DefaultResolutionContract {
             .storage()
             .persistent()
             .get(&invoice_key)
-            .expect("Invoice not found");
+            .ok_or(Error::InvoiceNotFound)?;
 
         if invoice.distributed {
-            panic!("Recovery already distributed");
+            return Err(Error::RecoveryAlreadyDistributed);
         }
 
         if invoice.status != InvoiceStatus::Defaulted {
-            panic!("Invoice not defaulted");
+            return Err(Error::InvoiceNotDefaulted);
         }
 
         // Get fraction holders
@@ -120,7 +143,7 @@ impl DefaultResolutionContract {
             .storage()
             .persistent()
             .get(&DataKey::Holders(invoice_id))
-            .expect("Holders not found");
+            .ok_or(Error::HoldersNotFound)?;
 
         // Calculate total fractions
         let mut total_fractions = 0i128;
@@ -129,7 +152,7 @@ impl DefaultResolutionContract {
         }
 
         if total_fractions == 0 {
-            panic!("No fraction holders");
+            return Err(Error::NoFractionHolders);
         }
 
         // Distribute pro-rata
@@ -153,16 +176,15 @@ impl DefaultResolutionContract {
         // Emit completion event
         env.events()
             .publish((symbol_short!("recovered"), invoice_id), recovery_amount);
+        Ok(())
     }
 
     /// Get recovery status for an invoice
-    pub fn get_recovery_status(env: Env, invoice_id: u64) -> DefaultedInvoice {
-        let invoice_key = DataKey::Invoice(invoice_id);
-
+    pub fn get_recovery_status(env: Env, invoice_id: u64) -> Result<DefaultedInvoice, Error> {
         env.storage()
             .persistent()
-            .get(&invoice_key)
-            .expect("Invoice not found")
+            .get(&DataKey::Invoice(invoice_id))
+            .ok_or(Error::InvoiceNotFound)
     }
 
     /// Check if invoice is defaulted
@@ -190,12 +212,13 @@ impl DefaultResolutionContract {
     }
 
     /// Propose debt restructuring with haircut and supermajority vote requirement (#849)
-    pub fn propose_restructuring(env: Env, invoice_id: u64, haircut_bps: u32) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+    pub fn propose_restructuring(env: Env, invoice_id: u64, haircut_bps: u32) -> Result<(), Error> {
+        let admin = admin(&env)?;
         admin.require_auth();
 
         env.events()
             .publish((symbol_short!("restr_p"), invoice_id), haircut_bps);
+        Ok(())
     }
 
     /// Vote on debt restructuring proposal (#849)
@@ -226,15 +249,26 @@ mod test {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::{vec, Env};
 
-    #[test]
-    fn test_declare_default() {
+    fn setup() -> (
+        Env,
+        DefaultResolutionContractClient<'static>,
+        Address,
+        Address,
+        Address,
+    ) {
         let env = Env::default();
-        let contract_id = env.register_contract(None, DefaultResolutionContract);
+        env.mock_all_auths();
+        let contract_id = env.register(DefaultResolutionContract, ());
         let client = DefaultResolutionContractClient::new(&env, &contract_id);
-
         let admin = Address::generate(&env);
         let holder1 = Address::generate(&env);
         let holder2 = Address::generate(&env);
+        (env, client, admin, holder1, holder2)
+    }
+
+    #[test]
+    fn test_declare_default() {
+        let (env, client, admin, holder1, holder2) = setup();
 
         client.initialize(&admin);
 
@@ -259,13 +293,7 @@ mod test {
 
     #[test]
     fn test_distribute_recovery() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, DefaultResolutionContract);
-        let client = DefaultResolutionContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
-        let holder1 = Address::generate(&env);
-        let holder2 = Address::generate(&env);
+        let (env, client, admin, holder1, holder2) = setup();
 
         client.initialize(&admin);
 
@@ -293,14 +321,8 @@ mod test {
     }
 
     #[test]
-    #[should_panic(expected = "Recovery already distributed")]
     fn test_cannot_distribute_twice() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, DefaultResolutionContract);
-        let client = DefaultResolutionContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
-        let holder1 = Address::generate(&env);
+        let (env, client, admin, holder1, _holder2) = setup();
 
         client.initialize(&admin);
 
@@ -315,8 +337,46 @@ mod test {
         client.declare_default(&1, &100000, &holders);
         client.distribute_recovery(&1, &75000);
 
-        // Should panic
-        client.distribute_recovery(&1, &80000);
+        assert_eq!(
+            client.try_distribute_recovery(&1, &80000),
+            Err(Ok(Error::RecoveryAlreadyDistributed))
+        );
+        let status = client.get_recovery_status(&1);
+        assert_eq!(status.recovery_amount, 75000);
+    }
+
+    #[test]
+    fn missing_invoice_and_init_errors_are_typed() {
+        let (env, client, admin, holder1, _holder2) = setup();
+        assert_eq!(
+            client.try_get_recovery_status(&1),
+            Err(Ok(Error::InvoiceNotFound))
+        );
+        let holders = vec![
+            &env,
+            FractionHolder {
+                address: holder1,
+                fraction_amount: 1000,
+            },
+        ];
+        assert_eq!(
+            client.try_declare_default(&1, &100000, &holders),
+            Err(Ok(Error::NotInitialized))
+        );
+        client.initialize(&admin);
+        assert_eq!(
+            client.try_initialize(&admin),
+            Err(Ok(Error::AlreadyInitialized))
+        );
+        client.declare_default(&1, &100000, &holders);
+        assert_eq!(
+            client.try_declare_default(&1, &100000, &holders),
+            Err(Ok(Error::InvoiceAlreadyDefaulted))
+        );
+        assert_eq!(
+            client.try_distribute_recovery(&99, &1),
+            Err(Ok(Error::InvoiceNotFound))
+        );
     }
 }
 

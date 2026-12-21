@@ -1,9 +1,9 @@
 #![cfg(test)]
 
-use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::testutils::{Address as _, Events, Ledger as _};
 use soroban_sdk::{Address, Env, String, Symbol, TryFromVal, Val, Vec};
 
-use crate::{DocumentType, IpfsRegistryContract, IpfsRegistryContractClient};
+use crate::{DocumentType, Error, IpfsRegistryContract, IpfsRegistryContractClient};
 
 const INVOICE: u64 = 7;
 
@@ -70,6 +70,7 @@ fn register_document_stores_it_and_emits_event() {
     let id = c.register(DocumentType::InvoicePdf, "QmInvoice");
     assert_eq!(id, 1);
     assert_eq!(c.env.auths()[0].0, c.issuer);
+    let (topics, data) = find_event(&c.env, "DocumentRegistered").expect("registered event");
 
     let docs = c.client.get_documents(&INVOICE);
     assert_eq!(docs.len(), 1);
@@ -80,7 +81,6 @@ fn register_document_stores_it_and_emits_event() {
     assert_eq!(doc.version, 1);
     assert_eq!(doc.registered_at, 1_000);
 
-    let (topics, data) = find_event(&c.env, "DocumentRegistered").expect("registered event");
     assert_eq!(
         u64::try_from_val(&c.env, &topics.get(1).unwrap()).unwrap(),
         INVOICE
@@ -132,10 +132,11 @@ fn only_the_first_issuer_can_add_documents_to_an_invoice() {
     let c = setup();
     c.register(DocumentType::InvoicePdf, "QmA");
     let stranger = Address::generate(&c.env);
-    assert!(c
-        .client
-        .try_register_document(&stranger, &INVOICE, &DocumentType::KycCert, &c.hash("QmB"))
-        .is_err());
+    assert_eq!(
+        c.client
+            .try_register_document(&stranger, &INVOICE, &DocumentType::KycCert, &c.hash("QmB")),
+        Err(Ok(Error::NotIssuer))
+    );
     assert_eq!(c.client.get_documents(&INVOICE).len(), 1);
 }
 
@@ -149,6 +150,7 @@ fn update_document_bumps_the_version_and_emits_event() {
     c.client
         .update_document(&c.issuer, &INVOICE, &id, &c.hash("QmV2"));
     assert_eq!(c.env.auths()[0].0, c.issuer);
+    let (topics, data) = find_event(&c.env, "DocumentUpdated").expect("updated event");
 
     let doc = c.client.get_documents(&INVOICE).get(0).unwrap();
     assert_eq!(doc.version, 2);
@@ -156,7 +158,6 @@ fn update_document_bumps_the_version_and_emits_event() {
     assert_eq!(doc.registered_at, 2_000);
     assert!(doc.doc_type == DocumentType::InvoicePdf);
 
-    let (topics, data) = find_event(&c.env, "DocumentUpdated").expect("updated event");
     assert_eq!(
         u64::try_from_val(&c.env, &topics.get(1).unwrap()).unwrap(),
         INVOICE
@@ -201,19 +202,22 @@ fn update_document_rejects_non_issuer_unknown_invoice_and_unknown_document() {
     let id = c.register(DocumentType::InvoicePdf, "QmV1");
     let stranger = Address::generate(&c.env);
     // An address that did not register the document.
-    assert!(c
-        .client
-        .try_update_document(&stranger, &INVOICE, &id, &c.hash("QmX"))
-        .is_err());
+    assert_eq!(
+        c.client
+            .try_update_document(&stranger, &INVOICE, &id, &c.hash("QmX")),
+        Err(Ok(Error::NotIssuer))
+    );
     // Unknown invoice and unknown document.
-    assert!(c
-        .client
-        .try_update_document(&c.issuer, &(INVOICE + 1), &id, &c.hash("QmX"))
-        .is_err());
-    assert!(c
-        .client
-        .try_update_document(&c.issuer, &INVOICE, &99, &c.hash("QmX"))
-        .is_err());
+    assert_eq!(
+        c.client
+            .try_update_document(&c.issuer, &(INVOICE + 1), &id, &c.hash("QmX")),
+        Err(Ok(Error::InvoiceNotFound))
+    );
+    assert_eq!(
+        c.client
+            .try_update_document(&c.issuer, &INVOICE, &99, &c.hash("QmX")),
+        Err(Ok(Error::DocumentNotFound))
+    );
     // Nothing changed.
     assert_eq!(c.client.get_documents(&INVOICE).get(0).unwrap().version, 1);
     assert_eq!(c.client.get_version_history(&INVOICE, &id).len(), 1);

@@ -105,19 +105,24 @@ build_wasm() {
     toolchain=$(grep '^channel' "${REPO_ROOT}/rust-toolchain.toml" 2>/dev/null | cut -d'"' -f2 || echo "stable")
     info "Using Rust toolchain: ${toolchain}"
 
-    # Build with deterministic settings
+    # Build every deployable contract listed in bindings/manifest.txt.
+    mapfile -t packages < <(python3 scripts/sync-bindings-manifest.py --packages)
+    local package_args=()
+    for package in "${packages[@]}"; do
+      package_args+=(-p "$package")
+    done
+    mapfile -t wasm_names < <(python3 scripts/sync-bindings-manifest.py --wasm)
+    REQUIRED_FILES=()
+    for wasm in "${wasm_names[@]}"; do
+      REQUIRED_FILES+=("${wasm}.wasm")
+    done
+
     CARGO_BUILD_PIPELINES=1 \
     CARGO_INCREMENTAL=0 \
     RUSTFLAGS="${RUSTFLAGS:-} -C panic=abort -C codegen-units=1" \
-    cargo build --release --target wasm32v1-none \
-      -p invoice-escrow -p invoice-token -p payment-distributor
+    cargo build --release --target wasm32v1-none "${package_args[@]}"
 
     WASM_DIR="target/wasm32v1-none/release"
-    REQUIRED_FILES=(
-      "invoice_escrow.wasm"
-      "invoice_token.wasm"
-      "payment_distributor.wasm"
-    )
 
     for wasm in "${REQUIRED_FILES[@]}"; do
       [[ -f "${WASM_DIR}/${wasm}" ]] || die "WASM not found: ${WASM_DIR}/${wasm}"
@@ -175,7 +180,12 @@ verify_rebuild() {
 
     # Clean and rebuild in temp directory
     cd "${REPO_ROOT}"
-    cargo clean -p invoice-escrow -p invoice-token -p payment-distributor --target wasm32v1-none 2>/dev/null || true
+    mapfile -t packages < <(python3 scripts/sync-bindings-manifest.py --packages)
+    local clean_args=()
+    for package in "${packages[@]}"; do
+      clean_args+=(-p "$package")
+    done
+    cargo clean "${clean_args[@]}" --target wasm32v1-none 2>/dev/null || true
 
     # Rebuild
     build_wasm
