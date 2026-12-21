@@ -929,6 +929,7 @@ Generated from public `#[contractimpl]` methods and event helpers.
 | portfolio-nav-snapshot | method | initialize |
 | portfolio-nav-snapshot | method | set_investor_balance |
 | portfolio-nav-snapshot | method | set_invoice_price |
+| portfolio-nav-snapshot | method | take_nav_snapshot |
 | portfolio-nav-snapshot | method | take_portfolio_snapshot |
 | portfolio-snapshot | event | initialized |
 | portfolio-snapshot | event | snapshot_taken |
@@ -1095,9 +1096,13 @@ Generated from public `#[contractimpl]` methods and event helpers.
 | staking-rewards | method | unstake_fractions |
 | timelock | method | cancel_change |
 | timelock | method | execute_change |
+| timelock | method | get_admin |
+| timelock | method | get_change |
+| timelock | method | get_min_delay |
 | timelock | method | get_pending_changes |
 | timelock | method | initialize |
 | timelock | method | propose_change |
+| timelock | method | set_min_delay |
 | timelock-controller | event | action_cancelled |
 | timelock-controller | event | action_executed |
 | timelock-controller | event | action_queued |

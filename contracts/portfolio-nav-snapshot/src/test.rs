@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::testutils::{Address as _, Events, Ledger as _};
 use soroban_sdk::{Address, BytesN, Env, Symbol, TryFromVal, Val, Vec};
 
 use crate::{Error, PortfolioNavSnapshotContract, PortfolioNavSnapshotContractClient};
@@ -88,7 +88,7 @@ fn calls_before_initialize_fail() {
         Err(Ok(Error::NotInitialized))
     );
     assert_eq!(
-        client.try_take_portfolio_snapshot(&who),
+        client.try_take_nav_snapshot(&who),
         Err(Ok(Error::NotInitialized))
     );
 }
@@ -151,7 +151,7 @@ fn balances_can_be_set_by_admin_or_operator_only() {
         .is_err());
 }
 
-// ── take_portfolio_snapshot / get_portfolio_nav ────────────────────────────
+// ── take_nav_snapshot / get_portfolio_nav ────────────────────────────
 
 #[test]
 fn snapshot_sums_balance_times_price_and_emits_event() {
@@ -164,12 +164,11 @@ fn snapshot_sums_balance_times_price_and_emits_event() {
     // Updating a balance must not duplicate the holding.
     c.client.set_investor_balance(&c.admin, &c.wallet, &a, &10);
 
-    assert_eq!(c.client.take_portfolio_snapshot(&c.wallet), 71);
+    assert_eq!(c.client.take_nav_snapshot(&c.wallet), 71);
     assert_eq!(c.env.auths()[0].0, c.operator);
     let date = 10 * DAY;
-    assert_eq!(c.client.get_portfolio_nav(&c.wallet, &date), 71);
-
     let (topics, data) = find_event(&c.env, "nav_snap").expect("nav_snap event");
+    assert_eq!(c.client.get_portfolio_nav(&c.wallet, &date), 71);
     assert_eq!(
         Address::try_from_val(&c.env, &topics.get(1).unwrap()).unwrap(),
         c.wallet
@@ -184,40 +183,40 @@ fn snapshot_sums_balance_times_price_and_emits_event() {
 fn snapshot_requires_the_operator_signature() {
     let c = setup();
     c.env.mock_auths(&[]);
-    assert!(c.client.try_take_portfolio_snapshot(&c.wallet).is_err());
+    assert!(c.client.try_take_nav_snapshot(&c.wallet).is_err());
 }
 
 #[test]
 fn empty_portfolio_and_missing_prices_are_worth_zero() {
     let c = setup();
-    assert_eq!(c.client.take_portfolio_snapshot(&c.wallet), 0);
+    assert_eq!(c.client.take_nav_snapshot(&c.wallet), 0);
 
     // A holding without a price adds nothing.
     let other = Address::generate(&c.env);
     let unpriced = inv(&c.env, 3);
     c.client
         .set_investor_balance(&c.admin, &other, &unpriced, &1_000);
-    assert_eq!(c.client.take_portfolio_snapshot(&other), 0);
+    assert_eq!(c.client.take_nav_snapshot(&other), 0);
 }
 
 #[test]
 fn one_snapshot_per_wallet_per_day() {
     let c = setup();
-    c.client.take_portfolio_snapshot(&c.wallet);
+    c.client.take_nav_snapshot(&c.wallet);
     assert_eq!(
-        c.client.try_take_portfolio_snapshot(&c.wallet),
+        c.client.try_take_nav_snapshot(&c.wallet),
         Err(Ok(Error::DuplicateSnapshot))
     );
     // Later the same day is still a duplicate.
     c.env.ledger().set_timestamp(11 * DAY - 1);
     assert_eq!(
-        c.client.try_take_portfolio_snapshot(&c.wallet),
+        c.client.try_take_nav_snapshot(&c.wallet),
         Err(Ok(Error::DuplicateSnapshot))
     );
     // The next day is a new snapshot, and other wallets are independent.
     c.env.ledger().set_timestamp(11 * DAY);
-    c.client.take_portfolio_snapshot(&c.wallet);
-    c.client.take_portfolio_snapshot(&Address::generate(&c.env));
+    c.client.take_nav_snapshot(&c.wallet);
+    c.client.take_nav_snapshot(&Address::generate(&c.env));
 }
 
 #[test]
@@ -241,7 +240,7 @@ fn range_query_is_inclusive_at_both_boundaries() {
         c.env.ledger().set_timestamp(day * DAY + 5);
         c.client
             .set_investor_balance(&c.admin, &c.wallet, &i, &(day as i128));
-        c.client.take_portfolio_snapshot(&c.wallet);
+        c.client.take_nav_snapshot(&c.wallet);
     }
 
     let range = c
@@ -280,4 +279,15 @@ fn range_with_inverted_bounds_is_rejected() {
             .try_get_portfolio_nav_range(&c.wallet, &(2 * DAY), &DAY),
         Err(Ok(Error::InvalidDateRange))
     );
+}
+
+#[test]
+fn take_portfolio_snapshot_alias_matches_nav_snapshot() {
+    let c = setup();
+    let invoice = inv(&c.env, 1);
+    c.client.set_invoice_price(&c.admin, &invoice, &5);
+    c.client.set_investor_balance(&c.admin, &c.wallet, &invoice, &2);
+    assert_eq!(c.client.take_portfolio_snapshot(&c.wallet), 10);
+    let date = 10 * DAY;
+    assert_eq!(c.client.get_portfolio_nav(&c.wallet, &date), 10);
 }
