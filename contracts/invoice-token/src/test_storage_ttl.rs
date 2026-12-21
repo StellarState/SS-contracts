@@ -120,10 +120,10 @@ fn balance_and_freeze_lifetimes_are_refreshed_together() {
     assert!(live_until(&env, &id, &frozen_key) >= 4_600);
 
     // Reading only the restriction refreshes the balance too.
-    env.ledger().set_sequence_number(7_500);
+    env.ledger().set_sequence_number(4_000);
     assert!(client.is_frozen(&holder));
-    assert!(live_until(&env, &id, &balance_key) >= 8_500);
-    assert!(live_until(&env, &id, &frozen_key) >= 8_500);
+    assert!(live_until(&env, &id, &balance_key) >= 5_000);
+    assert!(live_until(&env, &id, &frozen_key) >= 5_000);
 
     // Maintenance changed neither balances nor supply, and the restriction holds.
     assert_eq!(client.balance(&holder), 1_000);
@@ -144,4 +144,59 @@ fn explicit_unfreeze_still_lifts_the_restriction_after_long_inactivity() {
     let other = Address::generate(&env);
     client.transfer(&holder, &other, &10);
     assert_eq!(client.balance(&other), 10);
+}
+
+/// Remaining TTL of the holder's balance right after a mint at `sequence`.
+fn balance_ttl_after_mint(sequence: u32, max_entry_ttl: u32) -> u32 {
+    let env = Env::default();
+    env.ledger().set_sequence_number(sequence);
+    // Start new entries below the retention target so the extension is visible.
+    env.ledger().set_min_persistent_entry_ttl(100);
+    env.ledger().set_max_entry_ttl(max_entry_ttl);
+    env.mock_all_auths();
+    let id = env.register(InvoiceToken, ());
+    let client = InvoiceTokenClient::new(&env, &id);
+    let minter = Address::generate(&env);
+    client.initialize(
+        &Address::generate(&env),
+        &SorobanString::from_str(&env, "TTL Token"),
+        &SorobanString::from_str(&env, "TTL"),
+        &7u32,
+        &Symbol::new(&env, "ttl_inv"),
+        &minter,
+    );
+    let holder = Address::generate(&env);
+    client.mint(&holder, &1_000, &minter);
+    env.as_contract(&id, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&StorageKey::Balance(holder.clone()))
+    })
+}
+
+#[test]
+fn balance_retention_does_not_grow_with_the_ledger_sequence() {
+    assert_eq!(balance_ttl_after_mint(100, 100_000), 1_000);
+    assert_eq!(balance_ttl_after_mint(5_000_000, 100_000), 1_000);
+}
+
+#[test]
+fn balance_retention_is_capped_at_the_network_maximum() {
+    // The longest TTL an entry may have is one less than `max_entry_ttl`.
+    assert_eq!(balance_ttl_after_mint(5_000_000, 500), 499);
+}
+
+#[test]
+fn reading_a_missing_balance_returns_zero_without_creating_it() {
+    let env = Env::default();
+    let (client, id, _, _) = setup(&env);
+    let nobody = Address::generate(&env);
+
+    assert_eq!(client.balance(&nobody), 0);
+    let has_key = env.as_contract(&id, || {
+        env.storage()
+            .persistent()
+            .has(&StorageKey::Balance(nobody.clone()))
+    });
+    assert!(!has_key);
 }
