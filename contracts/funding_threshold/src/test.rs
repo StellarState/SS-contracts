@@ -219,3 +219,29 @@ fn an_invoice_can_only_be_checked_once() {
         Err(Ok(FundingError::AlreadyChecked))
     );
 }
+
+#[test]
+fn ttl_extended_on_create_and_state_changes() {
+    let c = setup();
+    // Record survives past the default archival threshold.
+    // With TTL_THRESHOLD = 518_400 and TTL_EXTEND_TO = 3_110_400,
+    // advancing 1_000_000 ledgers leaves ~2_110_400 ledgers of life.
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+
+    // Invoice and investments must still be readable.
+    let invoice = c.client.get_invoice(&ID);
+    assert!(invoice.is_some());
+    let investments = c.client.get_investments(&ID);
+    assert_eq!(investments.len(), 0);
+
+    // Further state changes extend the TTL again.
+    let investor = Address::generate(&c.env);
+    c.env.ledger().set_timestamp(NOW);
+    c.client.invest(&ID, &investor, &500);
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+
+    let invoice = c.client.get_invoice(&ID);
+    assert!(invoice.is_some());
+    let investments = c.client.get_investments(&ID);
+    assert_eq!(investments.len(), 1);
+}

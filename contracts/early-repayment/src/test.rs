@@ -331,3 +331,33 @@ fn early_repay_needs_the_issuer_and_a_known_invoice() {
     assert!(c.client.try_early_repay(&c.invoice, &10_265).is_err());
     assert_eq!(c.balance(&c.issuer), 20_000);
 }
+
+#[test]
+fn ttl_extended_on_register_set_holder_and_early_repay() {
+    let c = setup();
+    // Register invoice and advance far into the future.
+    c.client.register_invoice(&c.invoice, &c.terms(100));
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+
+    // Invoice terms must still be readable.
+    let quote = c.client.get_early_repayment_quote(&c.invoice);
+    assert!(quote.is_ok());
+
+    // Set a holder and advance again.
+    c.client.set_holder(&c.invoice, &c.holder_a, &1_000);
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+
+    // Invoice and holder data must still be readable.
+    let quote = c.client.get_early_repayment_quote(&c.invoice);
+    assert!(quote.is_ok());
+
+    // Execute early repayment and advance again.
+    let amount = quote.unwrap().investor_payout;
+    c.client.early_repay(&c.invoice, &amount);
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+
+    // Data must still be readable after repayment.
+    let quote = c.client.get_early_repayment_quote(&c.invoice);
+    assert!(quote.is_ok());
+    assert!(quote.unwrap().investor_payout > 0);
+}
