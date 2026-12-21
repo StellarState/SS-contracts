@@ -2136,7 +2136,7 @@ impl InvoiceEscrow {
                     new_total,
                 );
             }
-            storage::set_invoice(&env, invoice_id, &invoice);
+            storage::set_invoice(&env, invoice_id.clone(), &invoice);
             if accepted < amount {
                 events::partial_fill_executed(
                     &env,
@@ -2876,7 +2876,7 @@ impl InvoiceEscrow {
         inv_id: u64,
         on_time_bonus_bps: u32,
     ) -> Result<(), Error> {
-        let admin = storage::get_admin(&env)?;
+        let admin = storage::get_config(&env).ok_or(Error::NotInit)?.admin;
         admin.require_auth();
 
         env.events().publish(
@@ -2907,7 +2907,7 @@ impl InvoiceEscrow {
         pool_id: u64,
         approved_pool_version: u32,
     ) -> Result<(), Error> {
-        let admin = storage::get_admin(&env)?;
+        let admin = storage::get_config(&env).ok_or(Error::NotInit)?.admin;
         admin.require_auth();
 
         env.events().publish(
