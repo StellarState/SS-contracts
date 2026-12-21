@@ -330,3 +330,33 @@ fn execute_leaves_the_remainder_in_capacity_and_picks_the_first_match() {
     assert_eq!(c.balance(&c.wallet), 10_000 - 1_400);
     assert_eq!(c.balance(&c.client.address), 1_400);
 }
+
+#[test]
+fn ttl_extended_on_config_and_reinvestment_execution() {
+    let c = setup();
+    // Set config and advance far into the future.
+    c.client
+        .set_reinvestment_config(&c.wallet, &c.config(300, 2_000));
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+
+    // Config must still be readable.
+    let stored = c.client.get_reinvestment_config(&c.wallet);
+    assert!(stored.is_some());
+
+    // Register an invoice and advance again.
+    let target = inv(&c.env, 1);
+    c.client.register_invoice(&target, &c.target(500, 1_000));
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+
+    // Invoice must still be readable.
+    let result = c.client.execute_reinvestment(&c.wallet, &400);
+    assert_eq!(result, Some(target.clone()));
+
+    // Advance again and verify config and invoice still survive.
+    c.env.ledger().set_sequence(c.env.ledger().sequence() + 1_000_000);
+    let stored = c.client.get_reinvestment_config(&c.wallet);
+    assert!(stored.is_some());
+    // The invoice capacity should have been reduced by 400.
+    let result2 = c.client.execute_reinvestment(&c.wallet, &500);
+    assert_eq!(result2, Some(target));
+}

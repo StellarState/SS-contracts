@@ -18,12 +18,22 @@ use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env, Symbol, Vec,
 };
 
+use ss_common::ttl::{extend_instance, extend_persistent};
+
 #[derive(Clone)]
 #[contracttype]
 enum DataKey {
+    /// Admin address stored in instance storage.
+    /// TTL: Extended on initialize and all state-changing entrypoints.
     Admin,
+    /// Reinvestment config for a wallet, stored persistent.
+    /// TTL: Extended on set_reinvestment_config and disable_reinvestment.
     Config(Address),
+    /// Target invoice details keyed by invoice_id, stored persistent.
+    /// TTL: Extended on register_invoice and execute_reinvestment.
     Invoice(BytesN<32>),
+    /// List of all registered invoice IDs, stored in instance.
+    /// TTL: Extended on register_invoice and execute_reinvestment.
     Invoices,
 }
 
@@ -65,6 +75,7 @@ impl DividendReinvestment {
         }
         admin.require_auth();
         env.storage().instance().set(&DataKey::Admin, &admin);
+        extend_instance(&env);
         Ok(())
     }
     pub fn set_reinvestment_config(
@@ -78,7 +89,9 @@ impl DividendReinvestment {
         }
         env.storage()
             .persistent()
-            .set(&DataKey::Config(wallet), &config);
+            .set(&DataKey::Config(wallet.clone()), &config);
+        extend_persistent(&env, &DataKey::Config(wallet.clone()));
+        extend_instance(&env);
         Ok(())
     }
     pub fn get_reinvestment_config(env: Env, wallet: Address) -> Option<ReinvestmentConfig> {
@@ -90,7 +103,9 @@ impl DividendReinvestment {
             config.enabled = false;
             env.storage()
                 .persistent()
-                .set(&DataKey::Config(wallet), &config);
+                .set(&DataKey::Config(wallet.clone()), &config);
+            extend_persistent(&env, &DataKey::Config(wallet.clone()));
+            extend_instance(&env);
         }
         Ok(())
     }
@@ -112,9 +127,11 @@ impl DividendReinvestment {
         let mut ids: Vec<BytesN<32>> = env.storage().instance().get(&key).unwrap_or(Vec::new(&env));
         ids.push_back(invoice_id.clone());
         env.storage().instance().set(&key, &ids);
+        extend_instance(&env);
         env.storage()
             .persistent()
-            .set(&DataKey::Invoice(invoice_id), &target);
+            .set(&DataKey::Invoice(invoice_id.clone()), &target);
+        extend_persistent(&env, &DataKey::Invoice(invoice_id.clone()));
         Ok(())
     }
     pub fn execute_reinvestment(
@@ -156,6 +173,9 @@ impl DividendReinvestment {
             );
             target.capacity -= payout_amount;
             env.storage().persistent().set(&key, &target);
+            extend_persistent(&env, &key);
+            extend_persistent(&env, &DataKey::Config(wallet.clone()));
+            extend_instance(&env);
             env.events().publish(
                 (
                     Symbol::new(&env, "ReinvestmentExecuted"),
