@@ -851,6 +851,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fee-treasury"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "ff"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1097,6 +1104,7 @@ name = "interest-rate-oracle"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -1446,6 +1454,7 @@ name = "nonce-registry"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -1624,6 +1633,13 @@ checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "price-cap"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]
