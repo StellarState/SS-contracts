@@ -2,7 +2,8 @@
 //! freeze entries (#773).
 
 use super::{InvoiceToken, InvoiceTokenClient};
-use crate::types::StorageKey;
+use crate::storage::MAX_SUPPORTED_ALLOWANCE_WINDOW;
+use crate::types::{AllowanceData, StorageKey};
 use soroban_sdk::testutils::storage::Persistent as _;
 use soroban_sdk::testutils::{Address as _, Ledger as _};
 use soroban_sdk::{Address, Env, String as SorobanString, Symbol};
@@ -130,6 +131,98 @@ fn balance_and_freeze_lifetimes_are_refreshed_together() {
     assert_eq!(client.total_supply(), supply_before);
     let other = Address::generate(&env);
     assert!(client.try_transfer(&holder, &other, &10).is_err());
+}
+
+#[test]
+fn allowance_ttl_covers_the_advertised_window() {
+    let env = Env::default();
+    let (client, id, _, holder) = setup(&env);
+    let spender = Address::generate(&env);
+    let expiration = 100 + 2_000;
+    client.approve(&holder, &spender, &500, &expiration);
+
+    let key = StorageKey::Allowance(holder.clone(), spender.clone());
+    assert!(live_until(&env, &id, &key) >= expiration);
+    env.ledger().set_sequence_number(expiration);
+    assert_eq!(client.allowance(&holder, &spender), 500);
+}
+
+#[test]
+fn allowance_extension_applies_the_same_retention_policy() {
+    let env = Env::default();
+    let (client, id, _, holder) = setup(&env);
+    let spender = Address::generate(&env);
+    client.approve(&holder, &spender, &500, &200);
+    let new_expiration = 100 + 2_000;
+    client.extend_allowance(&holder, &spender, &new_expiration);
+
+    let key = StorageKey::Allowance(holder.clone(), spender.clone());
+    assert!(live_until(&env, &id, &key) >= new_expiration);
+    let stored: AllowanceData = env.as_contract(&id, || {
+        env.storage()
+            .persistent()
+            .get(&key)
+            .expect("allowance entry is retained")
+    });
+    assert_eq!(stored.amount, 500);
+    assert_eq!(stored.expiration_ledger, new_expiration);
+}
+
+#[test]
+fn allowance_beyond_supported_window_is_restorable_but_not_retained() {
+    let env = Env::default();
+    let (client, id, _, holder) = setup(&env);
+    let spender = Address::generate(&env);
+    let expiration = 100 + MAX_SUPPORTED_ALLOWANCE_WINDOW + 10;
+    client.approve(&holder, &spender, &500, &expiration);
+
+    let key = StorageKey::Allowance(holder.clone(), spender.clone());
+    let retained_until = live_until(&env, &id, &key);
+    assert!(retained_until < expiration);
+
+    // Past storage TTL but before logical expiry: the host restores the entry,
+    // and its stored amount and expiration still authorize the grant.
+    env.ledger().set_sequence_number(retained_until + 1);
+    assert_eq!(client.allowance(&holder, &spender), 500);
+    let stored: AllowanceData = env.as_contract(&id, || {
+        env.storage()
+            .persistent()
+            .get(&key)
+            .expect("allowance restored")
+    });
+    assert_eq!(stored.amount, 500);
+    assert_eq!(stored.expiration_ledger, expiration);
+}
+
+#[test]
+fn expired_and_revoked_allowances_stay_unusable_after_restoration() {
+    let env = Env::default();
+    let (client, id, _, holder) = setup(&env);
+    let expired_spender = Address::generate(&env);
+    client.approve(&holder, &expired_spender, &500, &150);
+    let expired_key = StorageKey::Allowance(holder.clone(), expired_spender.clone());
+    let expired_until = live_until(&env, &id, &expired_key);
+
+    let revoked_spender = Address::generate(&env);
+    client.approve(&holder, &revoked_spender, &500, &150);
+    let revoked_key = StorageKey::Allowance(holder.clone(), revoked_spender.clone());
+    let revoked_until = live_until(&env, &id, &revoked_key);
+    client.revoke_approval(&holder, &revoked_spender);
+
+    // Move beyond both TTLs so any surviving entry must be restored first.
+    let past = expired_until.max(revoked_until) + 1;
+    env.ledger().set_sequence_number(past);
+    assert_eq!(client.allowance(&holder, &expired_spender), 0);
+    assert_eq!(client.allowance(&holder, &revoked_spender), 0);
+    assert!(client
+        .try_extend_allowance(&holder, &expired_spender, &(past + 10))
+        .is_err());
+    let has_revoked = env.as_contract(&id, || {
+        env.storage()
+            .persistent()
+            .has(&StorageKey::Allowance(holder.clone(), revoked_spender.clone()))
+    });
+    assert!(!has_revoked);
 }
 
 #[test]

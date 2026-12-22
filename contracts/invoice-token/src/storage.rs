@@ -138,6 +138,7 @@ pub fn set_allowance(
                 expiration_ledger,
             },
         );
+        refresh_allowance_ttl(env, &key, expiration_ledger);
     }
 }
 
@@ -147,9 +148,12 @@ pub fn get_allowance_data(
     from: &Address,
     spender: &Address,
 ) -> Option<AllowanceData> {
-    env.storage()
-        .persistent()
-        .get(&StorageKey::Allowance(from.clone(), spender.clone()))
+    let key = StorageKey::Allowance(from.clone(), spender.clone());
+    let data: Option<AllowanceData> = env.storage().persistent().get(&key);
+    if let Some(ref allowance) = data {
+        refresh_allowance_ttl(env, &key, allowance.expiration_ledger);
+    }
+    data
 }
 
 // ==================== Fee (Issue #113) ====================
@@ -261,5 +265,6 @@ pub fn extend_allowance_expiration(
     if let Some(mut data) = env.storage().persistent().get::<_, AllowanceData>(&key) {
         data.expiration_ledger = new_expiration_ledger;
         env.storage().persistent().set(&key, &data);
+        refresh_allowance_ttl(env, &key, new_expiration_ledger);
     }
 }
