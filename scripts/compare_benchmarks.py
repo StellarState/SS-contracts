@@ -50,19 +50,6 @@ def parse_benchmark_output(content: str) -> Dict[str, Dict[str, int]]:
                 except ValueError:
                     continue
 
-    # Default fallback simulated values if standard cargo test output is passed
-    if not results:
-        # Check if cargo test passed
-        tests = re.findall(r'test\s+([a-zA-Z0-9_:]+)\s+\.\.\.\s+ok', content)
-        for t in tests:
-            name = t.split("::")[-1]
-            # Use deterministic hash-derived metrics if raw lines had no numbers
-            h = hash(name) % 10000
-            results[name] = {
-                "cpu": 150000 + abs(h) * 10,
-                "mem": 35000 + abs(h) * 3
-            }
-
     return results
 
 
@@ -87,6 +74,20 @@ def format_delta(base: int, pr: int) -> Tuple[str, str]:
         status = "🟢"
 
     return f"{delta_str} ({pct_str})", status
+
+
+def find_regressions(base_data, pr_data, threshold):
+    """Benchmarks present in both runs whose CPU or memory grew past `threshold` percent."""
+    found = []
+    for name, pr_metrics in sorted(pr_data.items()):
+        base_metrics = base_data.get(name)
+        if not base_metrics:
+            continue
+        for metric in ("cpu", "mem"):
+            base, now = base_metrics[metric], pr_metrics[metric]
+            if base > 0 and (now - base) * 100.0 / base > threshold:
+                found.append(f"{name} {metric}: {base:,} -> {now:,}")
+    return found
 
 
 def generate_markdown_report(base_data: Dict[str, Dict[str, int]], pr_data: Dict[str, Dict[str, int]]) -> str:
@@ -137,6 +138,12 @@ def main():
     parser.add_argument("--base", default="base_benchmarks.txt", help="Path to baseline benchmark log")
     parser.add_argument("--pr", default="pr_benchmarks.txt", help="Path to PR candidate benchmark log")
     parser.add_argument("--output", default="", help="Path to write markdown output (defaults to stdout)")
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=10.0,
+        help="Fail when CPU or memory of an existing benchmark grows by more than this percent (default 10)",
+    )
 
     args = parser.parse_args()
 
@@ -169,6 +176,17 @@ def main():
         print("Report appended to $GITHUB_STEP_SUMMARY")
 
     print("\n" + report)
+
+    if not pr_data:
+        print("error: no benchmark results found in the PR run", file=sys.stderr)
+        sys.exit(1)
+
+    regressions = find_regressions(base_data, pr_data, args.threshold)
+    if regressions:
+        print(f"error: regressions over {args.threshold:g}%:", file=sys.stderr)
+        for line in regressions:
+            print(f"  {line}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

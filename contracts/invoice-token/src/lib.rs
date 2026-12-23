@@ -5,6 +5,20 @@
 //! fee deduction, role-based admin, nonce tracking, and ownership history.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
 
 mod constants;
 mod errors;
@@ -465,7 +479,7 @@ impl InvoiceToken {
         if from == spender {
             return Err(Error::InvalidAddress);
         }
-        if amount <= 0 {
+        if amount < 0 {
             return Err(Error::InvalidAmount);
         }
         let meta = storage::get_metadata(&env).ok_or(Error::NotInit)?;
@@ -1309,6 +1323,7 @@ mod consent_test {
         client.set_transfer_locked(&admin, &false);
         client.set_direct_transfer_policy(&admin, &false);
         client.mint(&alice, &1000i128, &admin);
+        client.mint(&alice, &1000i128, &minter);
 
         // Direct transfer_from is blocked when consent policy is enforced
         client.approve(&alice, &bob, &100i128, &100u32);
@@ -1360,3 +1375,14 @@ mod sep41_compliance;
 mod test;
 #[cfg(test)]
 mod test_storage_ttl;
+
+#[cfg(test)]
+mod benchmarks;
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

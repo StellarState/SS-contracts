@@ -4,8 +4,11 @@ use soroban_sdk::{Address, BytesN, Env, Symbol, Vec};
 
 use crate::types::{
     CategoryFeeSchedule, Config, DisputeData, EmergencyApprovals, EscrowData, InstallmentMilestone,
-    InvestmentRecord, InvoiceCategory, InvoiceData, MultiSigConfig, SettlementProposal, StorageKey,
+    InstallmentPenaltyPolicy, InvestmentRecord, InvoiceCategory, InvoiceData, MultiSigConfig,
+    PenaltyAccrualState, SettlementProposal,
 };
+
+pub use crate::types::StorageKey;
 
 /// Ledgers below which a persistent entry's TTL is extended (~7 days at 5s/ledger).
 pub const TTL_THRESHOLD: u32 = 120_960;
@@ -14,16 +17,20 @@ pub const MIN_TTL_EXTEND: u32 = 1_036_800;
 
 /// Extend the TTL of any persistent storage entry to at least 60 days in ledger units.
 pub fn bump_persistent(env: &Env, key: &StorageKey) {
-    env.storage()
-        .persistent()
-        .extend_ttl(key, TTL_THRESHOLD, MIN_TTL_EXTEND);
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
 }
 
 /// Load contract config from instance storage, bumping instance TTL.
 pub fn get_config(env: &Env) -> Option<Config> {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    if env.storage().instance().has(&StorageKey::Config) {
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
     env.storage().instance().get(&StorageKey::Config)
 }
 
@@ -164,9 +171,11 @@ pub fn has_invoice(env: &soroban_sdk::Env, invoice_id: BytesN<32>) -> bool {
 
 /// Load the emergency multi-sig admin configuration.
 pub fn get_emergency_config(env: &Env) -> Option<MultiSigConfig> {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    if env.storage().instance().has(&StorageKey::EmergencyConfig) {
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
     env.storage().instance().get(&StorageKey::EmergencyConfig)
 }
 
@@ -372,6 +381,59 @@ pub fn remove_installment_schedule(env: &Env, inv_id: &Symbol) {
     env.storage()
         .persistent()
         .remove(&StorageKey::InstallmentSchedule(inv_id.clone()));
+}
+
+// ── Issue #822: missed-installment penalty accrual ───────────────────────────
+
+/// Load the installment penalty accrual policy, if configured.
+pub fn get_installment_penalty_policy(env: &Env) -> Option<InstallmentPenaltyPolicy> {
+    if env
+        .storage()
+        .instance()
+        .has(&StorageKey::InstallmentPenaltyPolicy)
+    {
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
+    env.storage()
+        .instance()
+        .get(&StorageKey::InstallmentPenaltyPolicy)
+}
+
+/// Set (`Some`) or clear (`None`) the installment penalty accrual policy.
+pub fn set_installment_penalty_policy(env: &Env, policy: Option<InstallmentPenaltyPolicy>) {
+    let key = StorageKey::InstallmentPenaltyPolicy;
+    match policy {
+        Some(p) => env.storage().instance().set(&key, &p),
+        None => env.storage().instance().remove(&key),
+    }
+}
+
+/// Load the penalty accrual checkpoint for one installment, if any.
+pub fn get_penalty_accrual(
+    env: &Env,
+    inv_id: &Symbol,
+    installment_index: u32,
+) -> Option<PenaltyAccrualState> {
+    let key = StorageKey::PenaltyAccrual(inv_id.clone(), installment_index);
+    let data = env.storage().persistent().get(&key);
+    if data.is_some() {
+        bump_persistent(env, &key);
+    }
+    data
+}
+
+/// Save the penalty accrual checkpoint for one installment.
+pub fn set_penalty_accrual(
+    env: &Env,
+    inv_id: &Symbol,
+    installment_index: u32,
+    state: &PenaltyAccrualState,
+) {
+    let key = StorageKey::PenaltyAccrual(inv_id.clone(), installment_index);
+    env.storage().persistent().set(&key, state);
+    bump_persistent(env, &key);
 }
 
 /// Count unique investors recorded for a registered invoice.

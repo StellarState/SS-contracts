@@ -36,6 +36,13 @@ pub fn escrow_status_changed(env: &Env, inv_id: Symbol, status: EscrowStatus, ti
     );
 }
 
+pub fn currency_max_age_set(env: &Env, currency: &Symbol, max_age_secs: u64) {
+    env.events().publish(
+        (Symbol::new(env, "currency_max_age_set"), currency.clone()),
+        max_age_secs,
+    );
+}
+
 pub fn escrow_created(
     env: &Env,
     inv_id: Symbol,
@@ -100,6 +107,24 @@ pub fn payment_settled(
     env.events().publish(
         (Symbol::new(env, "payment_settled"),),
         (inv_id, amount, platform_fee, investor_amount),
+    );
+}
+
+/// Publish the append-only receipt created by a successful payment.
+pub fn payment_receipt_created(
+    env: &Env,
+    invoice_id: &Symbol,
+    payer: &Address,
+    amount: i128,
+    ledger_timestamp: u64,
+    sequence: u32,
+) {
+    env.events().publish(
+        (
+            Symbol::new(env, "payment_receipt_created"),
+            invoice_id.clone(),
+        ),
+        (payer.clone(), amount, ledger_timestamp, sequence),
     );
 }
 
@@ -507,5 +532,29 @@ pub fn allocation_applied(
     env.events().publish(
         (Symbol::new(env, "allocation_applied"), invoice_id.clone()),
         (strategy as u32, total_allocated),
+    );
+}
+
+/// Publish `penalty_accrued` when a missed installment accrues penalty for a
+/// batch of newly-complete accrual intervals (#822).
+pub fn penalty_accrued(
+    env: &Env,
+    inv_id: Symbol,
+    installment_index: u32,
+    from_interval: u32,
+    to_interval: u32,
+    amount: i128,
+    ledger: u32,
+) {
+    env.events().publish(
+        (Symbol::new(env, "penalty_accrued"),),
+        (
+            inv_id,
+            installment_index,
+            from_interval,
+            to_interval,
+            amount,
+            ledger,
+        ),
     );
 }

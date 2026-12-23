@@ -4,6 +4,10 @@ use soroban_sdk::{Address, Symbol, Vec};
 
 use crate::types::{AllowanceData, OwnershipHistoryRecord, StorageKey, TokenMetadata};
 
+/// Remaining lifetime, in ledgers, restored to an account's entries on access.
+/// This is a distance from the current ledger, not an expiration ledger number.
+const ACCOUNT_TTL_LEDGERS: u32 = 1_000;
+
 /// Load token metadata from instance storage.
 pub fn get_metadata(env: &soroban_sdk::Env) -> Option<TokenMetadata> {
     env.storage().instance().get(&StorageKey::Metadata)
@@ -43,7 +47,32 @@ pub fn get_balance(env: &soroban_sdk::Env, addr: &Address) -> i128 {
             .extend_ttl(&key, current_ledger + 1_000, current_ledger + 1_000);
     }
 
+    bump_account(env, addr);
     balance
+}
+
+/// Retention policy (#698): an account's balance and its freeze restriction are
+/// refreshed together, so an active claim and its compliance metadata never
+/// need restoration at different times. Each entry is only extended when it
+/// exists, extension never shortens a lifetime, and it changes neither balances
+/// nor total supply. A restriction that is archived is not read as "not
+/// frozen": reading archived persistent state fails until it is restored, so
+/// transfer and burn guards cannot treat unavailable metadata as permission.
+/// Clients restore the `Frozen` key together with the `Balance` key.
+///
+/// Balance reads and writes share this policy: an entry with fewer than
+/// `ACCOUNT_TTL_LEDGERS` ledgers left is extended back to that many, capped at
+/// the network maximum (#697).
+fn bump_account(env: &soroban_sdk::Env, addr: &Address) {
+    let ttl = ACCOUNT_TTL_LEDGERS.min(env.storage().max_ttl());
+    for key in [
+        StorageKey::Balance(addr.clone()),
+        StorageKey::Frozen(addr.clone()),
+    ] {
+        if env.storage().persistent().has(&key) {
+            env.storage().persistent().extend_ttl(&key, ttl, ttl);
+        }
+    }
 }
 
 /// Set balance for an address (persistent storage).
@@ -56,15 +85,20 @@ pub fn set_balance(env: &soroban_sdk::Env, addr: &Address, amount: i128) {
         env.storage()
             .persistent()
             .set(&StorageKey::Balance(addr.clone()), &amount);
+        bump_account(env, addr);
     }
 }
 
 /// Check whether an account is frozen.
 pub fn is_account_frozen(env: &soroban_sdk::Env, account: &Address) -> bool {
-    env.storage()
+    let frozen: Option<bool> = env
+        .storage()
         .persistent()
-        .get(&StorageKey::Frozen(account.clone()))
-        .unwrap_or(false)
+        .get(&StorageKey::Frozen(account.clone()));
+    if frozen.is_some() {
+        bump_account(env, account);
+    }
+    frozen.unwrap_or(false)
 }
 
 /// Update an account's frozen state, removing unrestricted entries from storage.
@@ -72,6 +106,7 @@ pub fn set_account_frozen(env: &soroban_sdk::Env, account: &Address, frozen: boo
     let key = StorageKey::Frozen(account.clone());
     if frozen {
         env.storage().persistent().set(&key, &true);
+        bump_account(env, account);
     } else {
         env.storage().persistent().remove(&key);
     }
@@ -112,6 +147,7 @@ pub fn set_allowance(
                 expiration_ledger,
             },
         );
+        refresh_allowance_ttl(env, &key, expiration_ledger);
     }
 }
 
@@ -121,9 +157,12 @@ pub fn get_allowance_data(
     from: &Address,
     spender: &Address,
 ) -> Option<AllowanceData> {
-    env.storage()
-        .persistent()
-        .get(&StorageKey::Allowance(from.clone(), spender.clone()))
+    let key = StorageKey::Allowance(from.clone(), spender.clone());
+    let data: Option<AllowanceData> = env.storage().persistent().get(&key);
+    if let Some(ref allowance) = data {
+        refresh_allowance_ttl(env, &key, allowance.expiration_ledger);
+    }
+    data
 }
 
 // ==================== Fee (Issue #113) ====================
@@ -283,5 +322,6 @@ pub fn extend_allowance_expiration(
     if let Some(mut data) = env.storage().persistent().get::<_, AllowanceData>(&key) {
         data.expiration_ledger = new_expiration_ledger;
         env.storage().persistent().set(&key, &data);
+        refresh_allowance_ttl(env, &key, new_expiration_ledger);
     }
 }

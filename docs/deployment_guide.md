@@ -94,3 +94,28 @@ soroban contract invoke \
 - Contract implementation: [`contracts/invoice-escrow/src/lib.rs`](../contracts/invoice-escrow/src/lib.rs)
 - Architecture overview: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)
 - Gas benchmarks: [`docs/benchmarks.md`](benchmarks.md)
+
+---
+
+## Manifest-driven deployment
+
+`deploy/manifest.json` declares the deployable contracts, their dependencies,
+their `initialize` arguments and the wiring calls between them. One command
+deploys everything in dependency order:
+
+```bash
+# Print the plan. No transaction is sent and nothing is written.
+python3 scripts/deploy_manifest.py --dry-run
+
+# Deploy to the network in STELLAR_NETWORK.
+python3 scripts/deploy_manifest.py --confirm
+```
+
+- Arguments written as `$NAME` come from the environment or `.env`; `@contract`
+  is the deployed address of another contract in the manifest.
+- After each step the address and WASM hash are saved to
+  `deployments/<network>.json`. Rerunning skips every step already recorded, so
+  a failed run resumes where it stopped. Delete an entry to redeploy it.
+- To add a contract, append it to `contracts` (and any `wiring` call). The
+  PowerShell script `scripts/deploy.ps1` still covers only the three core
+  contracts; use the manifest script for the full set.

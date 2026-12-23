@@ -17,7 +17,8 @@ pub enum Error {
     InvalidAddress = 4,
     /// amount must be strictly positive.
     InvalidAmount = 5,
-    /// allocate requested more than the current total balance.
+    /// allocate requested more than the currently available balance
+    /// (lifetime received minus lifetime allocated).
     InsufficientBalance = 6,
     /// purpose string must not be empty.
     InvalidPurpose = 7,
@@ -31,4 +32,8 @@ pub enum Error {
     InvalidCap = 11,
     /// A previous allocation is still within the configured cooldown.
     AllocationCooldownActive = 12,
+    /// The allocation would exceed the configured per-ledger-day limit.
+    DailyAllocationLimitExceeded = 13,
+    /// A configured daily allocation limit must be strictly positive.
+    InvalidDailyLimit = 14,
 }

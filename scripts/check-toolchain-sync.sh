@@ -99,7 +99,9 @@ for wf in ${workflow_files[@]+"${workflow_files[@]}"}; do
     case "${ref}" in
       ""|master|main) ;; # floating; channel comes from `with.toolchain` (checked above)
       *)
-        if [[ "${ref}" != "${channel}" ]]; then
+        if [[ "${ref}" =~ ^[0-9a-f]{40}$ ]]; then
+          : # SHA pin is allowed; `with.toolchain` must still match channel
+        elif [[ "${ref}" != "${channel}" ]]; then
           err "${wf}:${lineno} dtolnay/rust-toolchain@${ref} != rust-toolchain.toml channel '${channel}'"
         fi
         ;;
