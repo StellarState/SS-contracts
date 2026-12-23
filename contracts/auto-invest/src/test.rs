@@ -2,7 +2,7 @@
 
 use super::*;
 use soroban_sdk::{
-    testutils::Address as _,
+    testutils::{Address as _, Ledger as _},
     token::{Client as TokenClient, StellarAssetClient as AssetClient},
     Address, BytesN, Env,
 };
@@ -134,4 +134,36 @@ fn test_disable_auto_invest_prevents_execution() {
     // Should revert because rule is disabled
     let res = client.try_execute_auto_invest(&operator, &investor, &id);
     assert!(res.is_err());
+}
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(AutoInvest, ());
+    let client = AutoInvestClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let operator = Address::generate(&env);
+    let investor = Address::generate(&env);
+    let token = setup_token(&env, &investor, 10_000);
+    client.initialize(&admin, &operator);
+
+    let criteria = AutoInvestCriteria {
+        min_yield_bps: 800,
+        max_duration_days: 60,
+        max_risk_tier: 2,
+        token: token.clone(),
+    };
+    client.set_auto_invest_rule(&investor, &criteria, &1_000, &None);
+    let invoice_id = BytesN::from_array(&env, &[1u8; 32]);
+    client.register_listing(&invoice_id, &900, &30, &1, &token, &5_000);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    assert_eq!(
+        client
+            .get_auto_invest_rule(&investor)
+            .max_amount_per_invoice,
+        1_000
+    );
+    assert_eq!(client.get_listing(&invoice_id).funding_needed, 5_000);
 }

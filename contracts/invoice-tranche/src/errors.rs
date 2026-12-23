@@ -14,4 +14,5 @@ pub enum Error {
     TrancheNotFound = 8,
     AlreadySettled = 9,
     QuotaExceeded = 10,
+    ArithmeticOverflow = 10,
 }

@@ -103,3 +103,27 @@ fn set_preferences_requires_wallet_auth() {
         client.try_set_alert_preferences(&wallet, &vec![&env, pref(EventType::Settlement, false)]);
     assert!(result.is_err());
 }
+
+#[test]
+fn missing_auth_does_not_change_stored_preferences() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let client = AlertSubscriptionClient::new(&env, &env.register(AlertSubscription, ()));
+    let wallet = Address::generate(&env);
+    client.set_alert_preferences(&wallet, &vec![&env, pref(EventType::Settlement, false)]);
+
+    env.mock_auths(&[]);
+    assert!(client
+        .try_set_alert_preferences(&wallet, &vec![&env, pref(EventType::Settlement, true)])
+        .is_err());
+    for p in client.get_alert_preferences(&wallet).iter() {
+        if p.event_type == EventType::Settlement {
+            assert!(!p.enabled);
+        }
+    }
+}
+
+#[test]
+fn preference_missing_error_code_is_stable() {
+    assert_eq!(Error::PreferenceMissing as u32, 1);
+}

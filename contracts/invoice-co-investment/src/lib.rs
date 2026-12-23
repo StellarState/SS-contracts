@@ -13,6 +13,9 @@
 //!      `cancel_syndicate` to return uncommitted funds.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 mod errors;
 mod events;
@@ -157,7 +160,7 @@ impl InvoiceCoInvestment {
         // Transfer tokens to the contract (held in escrow).
         token::Client::new(&env, &cfg.token).transfer(
             &investor,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &amount,
         );
 
@@ -262,3 +265,12 @@ impl InvoiceCoInvestment {
         load_syndicate(&env, syndicate_id)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

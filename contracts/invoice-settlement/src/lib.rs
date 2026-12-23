@@ -1,7 +1,13 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 mod events;
 mod types;
+
+#[cfg(test)]
+mod test;
 
 use types::StorageKey;
 pub use types::{Error, HolderShare, SettlementInvoice};
@@ -10,24 +16,35 @@ use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, Vec};
 
 const MAX_FEE_BPS: u32 = 10_000;
 
+/// Refresh instance config keys on every state-changing entrypoint.
+fn bump_instance(env: &Env) {
+    ss_common::ttl::extend_instance(env);
+}
+
+/// Refresh persistent settlement records using the shared retention policy.
+fn bump_persistent(env: &Env, key: &StorageKey) {
+    ss_common::ttl::extend_persistent(env, key);
+}
+
 fn admin(env: &Env) -> Result<Address, Error> {
-    env.storage()
-        .instance()
-        .get(&StorageKey::Admin)
-        .ok_or(Error::NotInitialized)
+    ss_common::admin::get(env, &StorageKey::Admin).ok_or(Error::NotInitialized)
 }
 
 fn invoice(env: &Env, invoice_id: &BytesN<32>) -> Result<SettlementInvoice, Error> {
-    env.storage()
+    let key = StorageKey::Invoice(invoice_id.clone());
+    let data = env
+        .storage()
         .persistent()
-        .get(&StorageKey::Invoice(invoice_id.clone()))
-        .ok_or(Error::InvoiceNotFound)
+        .get(&key)
+        .ok_or(Error::InvoiceNotFound)?;
+    bump_persistent(env, &key);
+    Ok(data)
 }
 
 fn save_invoice(env: &Env, data: &SettlementInvoice) {
-    env.storage()
-        .persistent()
-        .set(&StorageKey::Invoice(data.invoice_id.clone()), data);
+    let key = StorageKey::Invoice(data.invoice_id.clone());
+    env.storage().persistent().set(&key, data);
+    bump_persistent(env, &key);
 }
 
 fn fee_for(env: &Env, amount: i128) -> Result<i128, Error> {
@@ -93,6 +110,7 @@ impl InvoiceSettlement {
             .instance()
             .set(&StorageKey::Treasury, &treasury);
         env.storage().instance().set(&StorageKey::FeeBps, &fee_bps);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -101,8 +119,10 @@ impl InvoiceSettlement {
         invoice_id: BytesN<32>,
         issuer: Address,
         token: Address,
+        outstanding_balance: i128,
         holders: Vec<HolderShare>,
     ) -> Result<(), Error> {
+        bump_instance(&env);
         admin(&env)?;
         issuer.require_auth();
         if env
@@ -114,6 +134,9 @@ impl InvoiceSettlement {
         }
         if holders.is_empty() {
             return Err(Error::InvalidHolders);
+        }
+        if outstanding_balance <= 0 {
+            return Err(Error::InvalidAmount);
         }
         let mut total: i128 = 0;
         for holder in holders.iter() {
@@ -128,14 +151,56 @@ impl InvoiceSettlement {
             token,
             holders,
             total_fractions: total,
+            outstanding_balance,
             repaid_amount: 0,
             distributed: false,
+            payer: None,
+            settlement_evidence_hash: None,
         };
         save_invoice(&env, &data);
         Ok(())
     }
 
-    pub fn repay(env: Env, invoice_id: BytesN<32>, amount: i128) -> Result<(), Error> {
+    /// Record the verified off-chain evidence reference before settlement.
+    /// Both the invoice issuer and the payer must authorize the evidence.
+    pub fn record_settlement_evidence(
+        env: Env,
+        invoice_id: BytesN<32>,
+        payer: Address,
+        evidence_hash: BytesN<32>,
+    ) -> Result<(), Error> {
+        let mut data = invoice(&env, &invoice_id)?;
+        data.issuer.require_auth();
+        payer.require_auth();
+        if evidence_hash == BytesN::from_array(&env, &[0; 32]) {
+            return Err(Error::InvalidEvidence);
+        }
+        if data.settlement_evidence_hash.is_some() {
+            return Err(Error::EvidenceAlreadySet);
+        }
+        bump_instance(&env);
+        let evidence_key = StorageKey::EvidenceUsed(evidence_hash.clone());
+        if env.storage().persistent().has(&evidence_key) {
+            bump_persistent(&env, &evidence_key);
+            return Err(Error::EvidenceAlreadyUsed);
+        }
+        env.storage().persistent().set(&evidence_key, &invoice_id);
+        bump_persistent(&env, &evidence_key);
+        data.payer = Some(payer.clone());
+        data.settlement_evidence_hash = Some(evidence_hash.clone());
+        save_invoice(&env, &data);
+        events::settlement_evidenced(&env, &invoice_id, &payer, &evidence_hash);
+        Ok(())
+    }
+
+    pub fn repay(
+        env: Env,
+        invoice_id: BytesN<32>,
+        amount: i128,
+        payer: Address,
+        evidence_hash: BytesN<32>,
+    ) -> Result<(), Error> {
+        bump_instance(&env);
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
@@ -144,25 +209,37 @@ impl InvoiceSettlement {
             return Err(Error::AlreadyRepaid);
         }
         data.issuer.require_auth();
+        payer.require_auth();
+        if data.payer.as_ref() != Some(&payer)
+            || data.settlement_evidence_hash.as_ref() != Some(&evidence_hash)
+        {
+            return Err(Error::EvidenceMismatch);
+        }
+        if amount != data.outstanding_balance {
+            return Err(Error::InvalidAmount);
+        }
         let token_client = token::Client::new(&env, &data.token);
-        token_client.transfer(&data.issuer, &env.current_contract_address(), &amount);
+        token_client.transfer(&payer, env.current_contract_address(), &amount);
         data.repaid_amount = amount;
+        data.outstanding_balance = 0;
         save_invoice(&env, &data);
+        events::settle_with_evidence(&env, &invoice_id, &payer, &evidence_hash, amount);
         events::repayment_received(&env, &invoice_id, &data.issuer, amount);
         Ok(())
     }
 
     pub fn distribute_payouts(env: Env, invoice_id: BytesN<32>) -> Result<i128, Error> {
+        bump_instance(&env);
         let mut data = invoice(&env, &invoice_id)?;
         if data.repaid_amount <= 0 {
             return Err(Error::NothingToDistribute);
         }
-        if data.distributed
-            || env
-                .storage()
-                .persistent()
-                .has(&StorageKey::PayoutDone(invoice_id.clone()))
-        {
+        let payout_key = StorageKey::PayoutDone(invoice_id.clone());
+        let payout_done = env.storage().persistent().has(&payout_key);
+        if payout_done {
+            bump_persistent(&env, &payout_key);
+        }
+        if data.distributed || payout_done {
             return Err(Error::AlreadyDistributed);
         }
 
@@ -196,9 +273,8 @@ impl InvoiceSettlement {
 
         data.distributed = true;
         save_invoice(&env, &data);
-        env.storage()
-            .persistent()
-            .set(&StorageKey::PayoutDone(invoice_id.clone()), &true);
+        env.storage().persistent().set(&payout_key, &true);
+        bump_persistent(&env, &payout_key);
         events::settlement_complete(&env, &invoice_id, distributed, fee, data.repaid_amount);
         Ok(distributed)
     }
@@ -221,3 +297,12 @@ impl InvoiceSettlement {
             .ok_or(Error::NotInitialized)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

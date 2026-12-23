@@ -2,7 +2,7 @@
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Events as _},
+    testutils::{Address as _, Events as _, Ledger as _},
     token::{Client as TokenClient, StellarAssetClient as AssetClient},
     vec, Address, BytesN, Env,
 };
@@ -129,4 +129,23 @@ fn test_create_pool_requires_admin_auth() {
     let client = InvoicePoolClient::new(&env, &contract_id);
     client.initialize(&Address::generate(&env), &Address::generate(&env));
     client.create_pool(&ids(&env), &vec![&env, 5_000u32, 3_000, 2_000]);
+}
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let env = Env::default();
+    let (client, token) = setup(&env);
+    let investor = Address::generate(&env);
+    AssetClient::new(&env, &token).mint(&investor, &10_000);
+    let pool_id = client.create_pool(&ids(&env), &vec![&env, 5_000u32, 3_000, 2_000]);
+    client.set_invoice_yield(&BytesN::from_array(&env, &[1u8; 32]), &100);
+    client.invest_pool(&investor, &pool_id, &1_000);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    assert_eq!(client.get_pool_composition(&pool_id).tvl, 1_000);
+    assert_eq!(client.get_position(&pool_id, &investor), 1_000);
+    assert_eq!(
+        client.try_get_pool_yield(&pool_id),
+        Err(Ok(Error::YieldNotSet))
+    );
 }

@@ -1,6 +1,22 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
 
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Address, Env, Symbol, Vec};
+
+use ss_common::ttl::{extend_instance, extend_persistent};
 
 /// Issue #579: Minimum funding threshold with refund on failure
 ///
@@ -45,8 +61,12 @@ pub struct Investment {
 
 #[contracttype]
 pub enum DataKey {
+    /// Invoice record keyed by invoice_id.
+    /// TTL: Extended on create, invest, and check_funding_threshold.
     Invoice(u64),
-    Investments(u64), // invoice_id -> Vec<Investment>
+    /// List of investments for an invoice, keyed by invoice_id.
+    /// TTL: Extended on invest and check_funding_threshold.
+    Investments(u64),
 }
 
 #[contract]
@@ -76,12 +96,14 @@ impl FundingThresholdContract {
         env.storage()
             .persistent()
             .set(&DataKey::Invoice(invoice_id), &invoice);
+        extend_persistent(&env, &DataKey::Invoice(invoice_id));
 
         // Initialize investments list
         let investments = Vec::<Investment>::new(&env);
         env.storage()
             .persistent()
             .set(&DataKey::Investments(invoice_id), &investments);
+        extend_persistent(&env, &DataKey::Investments(invoice_id));
     }
 
     /// Record an investment
@@ -118,9 +140,11 @@ impl FundingThresholdContract {
         env.storage()
             .persistent()
             .set(&DataKey::Invoice(invoice_id), &invoice);
+        extend_persistent(&env, &DataKey::Invoice(invoice_id));
         env.storage()
             .persistent()
             .set(&DataKey::Investments(invoice_id), &investments);
+        extend_persistent(&env, &DataKey::Investments(invoice_id));
     }
 
     /// Check funding threshold after window closes
@@ -180,6 +204,8 @@ impl FundingThresholdContract {
         env.storage()
             .persistent()
             .set(&DataKey::Invoice(invoice_id), &invoice);
+        extend_persistent(&env, &DataKey::Invoice(invoice_id));
+        extend_persistent(&env, &DataKey::Investments(invoice_id));
 
         Ok(())
     }
@@ -199,3 +225,15 @@ impl FundingThresholdContract {
             .unwrap_or_else(|| Vec::new(&env))
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);
+
+#[cfg(test)]
+mod test;

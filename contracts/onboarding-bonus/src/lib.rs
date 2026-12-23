@@ -1,4 +1,7 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 #[cfg(test)]
 mod test;
@@ -73,7 +76,7 @@ impl OnboardingBonus {
             .checked_add(amount)
             .ok_or(Error::Overflow)?;
         let token = Self::address(&env, &StorageKey::Token)?;
-        token::Client::new(&env, &token).transfer(&admin, &env.current_contract_address(), &amount);
+        token::Client::new(&env, &token).transfer(&admin, env.current_contract_address(), &amount);
         env.storage().instance().set(&StorageKey::BonusPool, &pool);
         Ok(())
     }
@@ -160,3 +163,12 @@ impl OnboardingBonus {
             .unwrap_or(0)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

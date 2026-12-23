@@ -33,3 +33,16 @@ test("JSON-RPC schema includes a contract-specific variant for every error", () 
   assert.equal(contractErrorSchema.oneOf.length,
     Object.values(CONTRACT_ERRORS).reduce((sum, errors) => sum + Object.keys(errors).length, 0));
 });
+
+test("matches the generated error catalog JSON", () => {
+  const catalog = JSON.parse(
+    readFileSync(new URL("../../docs/error_catalog.json", import.meta.url), "utf8"),
+  );
+  for (const [contract, errors] of Object.entries(CONTRACT_ERRORS)) {
+    const enums = Object.values(catalog.contracts[contract] ?? {});
+    const listed = Object.fromEntries(enums.flat().map(({ name, code }) => [name, code]));
+    for (const [name, code] of Object.entries(errors)) {
+      assert.equal(listed[name], code, `${contract}::${name}`);
+    }
+  }
+});

@@ -209,3 +209,14 @@ fn test_double_initialize_is_rejected() {
     let result = client.try_initialize(&admin);
     assert_eq!(result, Err(Ok(Error::AlreadyInitialized)));
 }
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let (env, client, _admin) = setup();
+    let investor = Address::generate(&env);
+    client.add_to_whitelist(&vec![&env, investor.clone()]);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    assert!(client.is_whitelisted(&investor));
+    assert_eq!(client.get_whitelist(&0, &10).len(), 1);
+}

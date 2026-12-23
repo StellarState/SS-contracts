@@ -31,8 +31,12 @@ pub struct PerInvoiceSummary {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StorageKey {
+    /// Instance: admin address, retained by extending the instance on state changes.
     Admin,
+    /// Instance: settlement operator, retained with the instance.
     Operator,
+    /// Persistent: registered invoice, retained on create and on every batch read/write.
     Invoice(BytesN<32>),
+    /// Persistent: settlement summary, retained when written.
     SettlementSummary(BytesN<32>),
 }
