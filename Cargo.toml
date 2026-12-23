@@ -68,6 +68,7 @@ members = [
     "contracts/debtor-exposure-cap",
     "contracts/settlement-priority-queue",
     "contracts/rate-auction",
+    "contracts/kyc-attestation",
     "contracts/upgrade-registry",
     "contracts/auditor-attestation",
     "contracts/timelock",
