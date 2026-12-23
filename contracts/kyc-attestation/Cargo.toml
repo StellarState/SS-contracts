@@ -2,6 +2,9 @@
 name = "kyc-attestation"
 version = "0.1.0"
 edition = "2021"
+# Deployed as WASM, never published to crates.io.
+publish = false
+description = "StellarSettle KYC attestation contract – stores credential hashes for wallets and exposes on-chain KYC verification"
 publish = false
 description = "On-chain KYC attestation storage written by a platform oracle"
 
