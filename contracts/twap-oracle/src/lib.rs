@@ -26,6 +26,7 @@ pub const DAY: u64 = 86_400;
 #[contracttype]
 enum DataKey {
     Admin,
+    Publisher(Address),
     Observations(BytesN<32>),
 }
 
@@ -55,6 +56,10 @@ pub struct TwapOracle;
 
 #[contractimpl]
 impl TwapOracle {
+    /// Initialises the contract and records the admin address.
+    ///
+    /// Must be called before any other state-mutating function.
+    /// Returns `AlreadyInitialized` if called a second time.
     pub fn initialize(env: Env, admin: Address) -> Result<(), Error> {
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(Error::AlreadyInitialized);
@@ -63,10 +68,89 @@ impl TwapOracle {
         env.storage().instance().set(&DataKey::Admin, &admin);
         Ok(())
     }
-    pub fn record_price(env: Env, invoice_id: BytesN<32>, price: i128) -> Result<(), Error> {
+
+    /// Registers `publisher` as an authorised price-recording operator.
+    ///
+    /// Only the admin may call this function.
+    /// Returns `NotInitialized` when called before `initialize`.
+    pub fn add_publisher(env: Env, publisher: Address) -> Result<(), Error> {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(Error::NotInitialized)?;
+        admin.require_auth();
+        env.storage()
+            .persistent()
+            .set(&DataKey::Publisher(publisher), &true);
+        Ok(())
+    }
+
+    /// Removes `publisher` from the set of authorised recording operators.
+    ///
+    /// Only the admin may call this function.  After revocation the address
+    /// cannot append new observations or emit `TWAPUpdated`.
+    /// Returns `NotInitialized` when called before `initialize`.
+    pub fn remove_publisher(env: Env, publisher: Address) -> Result<(), Error> {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(Error::NotInitialized)?;
+        admin.require_auth();
+        env.storage()
+            .persistent()
+            .remove(&DataKey::Publisher(publisher));
+        Ok(())
+    }
+
+    /// Returns `true` if `publisher` is currently registered.
+    pub fn is_publisher(env: Env, publisher: Address) -> bool {
+        env.storage()
+            .persistent()
+            .get::<_, bool>(&DataKey::Publisher(publisher))
+            .unwrap_or(false)
+    }
+
+    /// Records a timestamped price observation for `invoice_id`.
+    ///
+    /// `caller` must be a registered publisher and must authorise this call.
+    ///
+    /// Returns:
+    /// - `NotInitialized`      – contract has not been initialised yet.
+    /// - `UnauthorizedPublisher` – `caller` is not a registered publisher.
+    /// - `InvalidPrice`        – `price` is zero or negative.
+    ///
+    /// Rejected calls leave the existing observation vector and any derived
+    /// TWAP unchanged.
+    pub fn record_price(
+        env: Env,
+        caller: Address,
+        invoice_id: BytesN<32>,
+        price: i128,
+    ) -> Result<(), Error> {
+        // 1. Gate on initialisation before touching any other state.
+        if !env.storage().instance().has(&DataKey::Admin) {
+            return Err(Error::NotInitialized);
+        }
+
+        // 2. Authenticate the caller as a registered publisher.
+        let registered: bool = env
+            .storage()
+            .persistent()
+            .get::<_, bool>(&DataKey::Publisher(caller.clone()))
+            .unwrap_or(false);
+        if !registered {
+            return Err(Error::UnauthorizedPublisher);
+        }
+        caller.require_auth();
+
+        // 3. Validate the price.
         if price <= 0 {
             return Err(Error::InvalidPrice);
         }
+
+        // 4. Prune stale observations and append the new one.
         let now = env.ledger().timestamp();
         let key = DataKey::Observations(invoice_id.clone());
         let old: Vec<Observation> = env
@@ -99,6 +183,10 @@ impl TwapOracle {
             .publish((Symbol::new(&env, "TWAPUpdated"), invoice_id), (price, now));
         Ok(())
     }
+
+    /// Computes the time-weighted average price over `window_seconds`.
+    ///
+    /// `window_seconds` must be one of `HOUR`, `FOUR_HOURS`, or `DAY`.
     pub fn get_twap(env: Env, invoice_id: BytesN<32>, window_seconds: u64) -> Result<i128, Error> {
         if window_seconds != HOUR && window_seconds != FOUR_HOURS && window_seconds != DAY {
             return Err(Error::InvalidWindow);
