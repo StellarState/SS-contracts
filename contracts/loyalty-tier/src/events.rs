@@ -19,3 +19,17 @@ pub fn loyalty_thresholds_updated(env: &Env, silver: i128, gold: i128, platinum:
     let topics = (Symbol::new(env, "LoyaltyThresholdsUpdated"),);
     env.events().publish(topics, (silver, gold, platinum));
 }
+
+pub fn loyalty_activity_recorded(env: &Env, wallet: &Address, ledger: u32) {
+    let topics = (
+        Symbol::new(env, "loyalty_activity_recorded"),
+        wallet.clone(),
+    );
+    env.events().publish(topics, ledger);
+}
+
+pub fn loyalty_tier_decayed(env: &Env, wallet: &Address, from: Tier, to: Tier, ledger: u32) {
+    let topics = (Symbol::new(env, "loyalty_tier_decayed"), wallet.clone());
+    env.events()
+        .publish(topics, (from as u32, to as u32, ledger));
+}

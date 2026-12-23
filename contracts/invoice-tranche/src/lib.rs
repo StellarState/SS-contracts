@@ -29,6 +29,31 @@ use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
 
 const BPS_DENOMINATOR: i128 = 10_000;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Tranche: kept until the invoice settles and is read for the last time.
+// - Investment: kept while the investor's tranche position is claimable.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &DataKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 #[contract]
 pub struct InvoiceTrancheContract;
 
@@ -39,6 +64,7 @@ impl InvoiceTrancheContract {
             return Err(Error::AlreadyInitialized);
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -76,6 +102,8 @@ impl InvoiceTrancheContract {
         };
 
         env.storage().persistent().set(&tranche_key, &config);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
         Ok(())
     }
 
@@ -128,6 +156,9 @@ impl InvoiceTrancheContract {
 
         env.storage().persistent().set(&tranche_key, &config);
         env.storage().persistent().set(&inv_key, &updated_inv);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
+        bump(&env, &inv_key);
 
         events::tranche_investment_recorded(&env, &invoice_id, &investor, tranche_type, amount);
 
@@ -192,6 +223,8 @@ impl InvoiceTrancheContract {
         config.is_settled = true;
 
         env.storage().persistent().set(&tranche_key, &config);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
 
         events::tranche_settled(
             &env,
@@ -244,3 +277,12 @@ impl InvoiceTrancheContract {
 
 #[cfg(test)]
 mod test;
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

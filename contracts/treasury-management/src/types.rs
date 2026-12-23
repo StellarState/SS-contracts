@@ -40,6 +40,22 @@ pub enum StorageKey {
     SourceCap(Address),
     /// Persistent: fees received from a source on a specific ledger day.
     SourceDailyTotal(Address, u64),
+    /// Instance: optional cumulative cap on allocations per ledger day.
+    /// `None` means unlimited.
+    DailyAllocationLimit,
+    /// Persistent: cumulative allocations made on a specific ledger day.
+    DailyAllocationTotal(u64),
+    /// Instance: ledger day on which `daily_treasury_limit_reached` was last
+    /// emitted, used to emit the event at most once per breach window.
+    DailyLimitNotifiedDay,
+    /// Instance: monotonic revision of the treasury balance, bumped on every
+    /// `receive_fee` and `allocate`. Allocation receipts bind to the revision
+    /// they were written under.
+    BalanceRevision,
+    /// Instance: number of allocation receipts ever written.
+    ReceiptCount,
+    /// Persistent: one signed allocation audit receipt by its index.
+    AllocationReceipt(u32),
 }
 
 /// Portion of an allocation debited from one source's available balance.
@@ -60,6 +76,33 @@ pub struct AllocationRecord {
     pub timestamp: u64,
     /// How `amount` was attributed to sources; amounts sum to `amount`.
     pub debits: Vec<SourceDebit>,
+}
+
+/// Signed audit receipt for one treasury allocation.
+///
+/// A receipt is only ever written inside `allocate`, after the allocator's
+/// authorization (`admin.require_auth()`) has been verified, so the
+/// allocator's signature covers every field. `balance_revision` binds the
+/// receipt to the exact treasury balance state produced by the allocation.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AllocationReceipt {
+    /// Admin address whose authorization created the allocation.
+    pub allocator: Address,
+    /// Destination the funds were routed to.
+    pub destination: Address,
+    /// Allocated amount.
+    pub amount: i128,
+    /// Free-form purpose recorded on the allocation.
+    pub purpose: String,
+    /// Ledger sequence at which the allocation executed.
+    pub ledger: u32,
+    /// Ledger timestamp at which the allocation executed.
+    pub timestamp: u64,
+    /// Index of the `AllocationRecord` this receipt belongs to.
+    pub allocation_index: u32,
+    /// Treasury balance revision after this allocation was applied.
+    pub balance_revision: u64,
 }
 
 /// Result of `get_treasury_balance`: funds currently available to allocate

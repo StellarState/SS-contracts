@@ -72,6 +72,8 @@ CI releases: merges to `main` trigger [`.github/workflows/release.yml`](.github/
 
 ## 📚 Contract Documentation
 
+- [Event specification](docs/events_spec.md) — every emitted event (generated; also `docs/events_spec.json`). Regenerate with `python3 scripts/gen_events_spec.py`.
+- [Error catalog](docs/error_catalog.md) — every contract error code (generated; also `docs/error_catalog.json`). Regenerate with `python3 scripts/gen_error_catalog.py`.
 - [TypeScript contract error SDK](sdk/README.md) — exported error codes, TypeScript types, and JSON Schema.
 - [Institutional invoice controls](docs/INSTITUTIONAL_CONTROLS.md) — custody, collateral top-ups, secondary-market reserve floors, and per-invoice investor caps.
 

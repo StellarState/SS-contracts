@@ -20,6 +20,31 @@ pub use types::{Milestone, MilestoneStatus, StorageKey};
 
 use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, Vec};
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Milestones / Issuer: kept until every milestone is verified.
+// - ExpiryReported: kept while the evidence report is relevant.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &StorageKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 fn require_admin(env: &Env) -> Result<(), Error> {
     let admin: Address = env
         .storage()
@@ -101,7 +126,10 @@ impl InvoiceMilestone {
             .set(&StorageKey::Milestones(invoice_id.clone()), &milestones);
         env.storage()
             .persistent()
-            .set(&StorageKey::Issuer(invoice_id), &issuer);
+            .set(&StorageKey::Issuer(invoice_id.clone()), &issuer);
+        bump_instance(&env);
+        bump(&env, &StorageKey::Milestones(invoice_id.clone()));
+        bump(&env, &StorageKey::Issuer(invoice_id));
         Ok(())
     }
 
@@ -123,6 +151,8 @@ impl InvoiceMilestone {
             return Err(Error::InvalidIndex);
         }
 
+        bump_instance(&env);
+        bump(&env, &StorageKey::Issuer(invoice_id.clone()));
         let mut m = milestones.get(milestone_index).unwrap();
         if m.verified {
             return Err(Error::AlreadyVerified);
@@ -135,6 +165,7 @@ impl InvoiceMilestone {
         env.storage()
             .persistent()
             .set(&StorageKey::Milestones(invoice_id.clone()), &milestones);
+        bump(&env, &StorageKey::Milestones(invoice_id.clone()));
 
         let issuer: Address = env
             .storage()
@@ -191,6 +222,8 @@ impl InvoiceMilestone {
         env.storage()
             .persistent()
             .set(&StorageKey::Milestones(invoice_id.clone()), &milestones);
+        bump_instance(&env);
+        bump(&env, &StorageKey::Milestones(invoice_id.clone()));
         env.storage()
             .persistent()
             .remove(&StorageKey::ExpiryReported(
@@ -232,6 +265,9 @@ impl InvoiceMilestone {
             return Err(Error::EvidenceAlreadyReported);
         }
         env.storage().persistent().set(&report_key, &true);
+        bump_instance(&env);
+        bump(&env, &report_key);
+        bump(&env, &StorageKey::Milestones(invoice_id.clone()));
         events::evidence_expired(&env, &invoice_id, milestone_index);
         Ok(())
     }
@@ -264,3 +300,12 @@ impl InvoiceMilestone {
         Ok(statuses)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

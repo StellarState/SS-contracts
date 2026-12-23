@@ -418,3 +418,21 @@ fn page_footprint_is_independent_of_population() {
     assert!(large.0 <= 5 * 3 + 3, "reads={}", large.0);
     assert!(large.1 <= 5 + 2, "writes={}", large.1);
 }
+
+#[test]
+fn records_survive_past_default_ttl() {
+    let s = setup();
+    let wallets = s.register(1, 30);
+    s.client.start_reminder_sweep();
+    s.client.check_accreditation_reminders(&1, &0, &10);
+    assert_eq!(s.client.get_reminder_log(&wallets[0]).len(), 2);
+
+    s.env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    assert_eq!(
+        s.client.get_accreditation_expiry(&wallets[0]),
+        NOW + 30 * DAY + 1
+    );
+    assert_eq!(s.client.get_wallet_count(), 1);
+    assert_eq!(s.client.get_reminder_log(&wallets[0]).len(), 2);
+    assert!(s.client.get_reminder_sweep().completed);
+}

@@ -28,6 +28,29 @@ pub use types::{InvestorMetrics, InvestorScore, StorageKey, Tier, TierThresholds
 #[contract]
 pub struct InvestorScoring;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy (see `StorageKey`): persistent keys are extended whenever a
+// state-changing call writes them, and the instance (admin, thresholds,
+// authorized callers) on every state-changing entrypoint.
+// - Metrics / Score: kept while the investor's score is in use.
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &StorageKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 fn default_thresholds() -> TierThresholds {
     TierThresholds {
         silver: 300,
@@ -98,6 +121,7 @@ impl InvestorScoring {
         env.storage()
             .instance()
             .set(&StorageKey::TierThresholds, &thresh);
+        bump_instance(&env);
 
         Ok(())
     }
@@ -117,6 +141,7 @@ impl InvestorScoring {
         env.storage()
             .instance()
             .set(&StorageKey::Authorized(caller.clone()), &authorized);
+        bump_instance(&env);
         events::authorized_caller_updated(&env, &caller, authorized);
 
         Ok(())
@@ -150,6 +175,7 @@ impl InvestorScoring {
         env.storage()
             .instance()
             .set(&StorageKey::TierThresholds, &thresholds);
+        bump_instance(&env);
         events::tier_thresholds_updated(
             &env,
             thresholds.silver,
@@ -204,6 +230,7 @@ impl InvestorScoring {
         env.storage()
             .persistent()
             .set(&StorageKey::Metrics(wallet.clone()), &metrics);
+        bump(&env, &StorageKey::Metrics(wallet.clone()));
 
         Self::update_score_internal(&env, &wallet, &metrics)
     }
@@ -222,11 +249,13 @@ impl InvestorScoring {
         env.storage()
             .persistent()
             .set(&StorageKey::Metrics(wallet.clone()), &metrics);
+        bump(&env, &StorageKey::Metrics(wallet.clone()));
 
         Self::update_score_internal(&env, &wallet, &metrics)
     }
 
     pub fn update_score(env: Env, wallet: Address) -> Result<u32, Error> {
+        bump(&env, &StorageKey::Metrics(wallet.clone()));
         let metrics = env
             .storage()
             .persistent()
@@ -264,6 +293,8 @@ impl InvestorScoring {
         env.storage()
             .persistent()
             .set(&StorageKey::Score(wallet.clone()), &new_score);
+        bump(env, &StorageKey::Score(wallet.clone()));
+        bump_instance(env);
 
         events::score_updated(env, wallet, old_score, new_score, tier);
 
@@ -304,3 +335,12 @@ impl InvestorScoring {
         })
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

@@ -46,6 +46,30 @@ use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 const SECONDS_PER_DAY: u64 = 86400;
 const REMINDER_INTERVALS: [u32; 3] = [60, 30, 7];
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy (see `DataKey`): every persistent key is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, operator,
+// wallet count, page limit, sweep) on every state-changing entrypoint.
+// - Expiry / WalletIndex / WalletAt: kept while the wallet is registered.
+// - ReminderLog: kept for the life of the accreditation it describes.
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &DataKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 /// Page limit used until the admin configures one.
 pub const DEFAULT_SCAN_PAGE_LIMIT: u32 = 25;
 /// Hard ceiling on the configurable page limit.
@@ -62,6 +86,7 @@ impl AccreditationRenewalContract {
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Operator, &operator);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -97,6 +122,12 @@ impl AccreditationRenewalContract {
                 .instance()
                 .set(&DataKey::WalletCount, &(index + 1));
         }
+        bump_instance(&env);
+        bump(&env, &key);
+        bump(&env, &index_key);
+        if let Some(index) = env.storage().persistent().get::<DataKey, u32>(&index_key) {
+            bump(&env, &DataKey::WalletAt(index));
+        }
         Ok(())
     }
 
@@ -113,6 +144,7 @@ impl AccreditationRenewalContract {
         env.storage()
             .instance()
             .set(&DataKey::ScanPageLimit, &limit);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -146,6 +178,7 @@ impl AccreditationRenewalContract {
             completed: total == 0,
         };
         env.storage().instance().set(&DataKey::Sweep, &state);
+        bump_instance(&env);
 
         events::reminder_sweep_started(&env, sweep_id, total, now);
         if state.completed {
@@ -172,6 +205,7 @@ impl AccreditationRenewalContract {
         let operator = Self::operator(&env)?;
         operator.require_auth();
 
+        bump_instance(&env);
         let mut state = Self::sweep(&env).ok_or(Error::NoActiveSweep)?;
         if sweep_id != state.sweep_id {
             return Err(Error::StaleSweep);
@@ -194,6 +228,7 @@ impl AccreditationRenewalContract {
                 .persistent()
                 .get::<DataKey, Address>(&DataKey::WalletAt(index))
             {
+                bump(&env, &DataKey::WalletAt(index));
                 emitted += Self::remind_wallet(&env, &wallet, now);
             }
         }
@@ -286,6 +321,7 @@ impl AccreditationRenewalContract {
             Some(expiry) if expiry > now => expiry,
             _ => return 0,
         };
+        bump(env, &DataKey::Expiry(wallet.clone()));
         let days_remaining = (expiry_timestamp - now) / SECONDS_PER_DAY;
 
         let log_key = DataKey::ReminderLog(wallet.clone());
@@ -314,6 +350,16 @@ impl AccreditationRenewalContract {
         if emitted > 0 {
             env.storage().persistent().set(&log_key, &log);
         }
+        bump(env, &log_key);
         emitted
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

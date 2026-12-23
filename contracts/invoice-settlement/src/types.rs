@@ -3,11 +3,17 @@ use soroban_sdk::{contracterror, contracttype, Address, BytesN, Vec};
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StorageKey {
+    /// Instance: admin address, retained on state-changing calls.
     Admin,
+    /// Instance: payout treasury, retained with the instance.
     Treasury,
+    /// Instance: settlement fee schedule, retained with the instance.
     FeeBps,
+    /// Persistent: invoice state, retained on create, update, and settlement reads.
     Invoice(BytesN<32>),
+    /// Persistent: payout completion marker, retained when written and checked.
     PayoutDone(BytesN<32>),
+    /// Persistent: evidence hash index pointing at an invoice, retained with that invoice.
     EvidenceUsed(BytesN<32>),
 }
 

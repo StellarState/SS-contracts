@@ -2,6 +2,7 @@
 """Reject duplicate storage-key variants and reserve the contract key namespace."""
 import pathlib
 import re
+import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -15,6 +16,14 @@ for source in sorted((ROOT / "contracts").rglob("*.rs")):
             errors.append(f"{source.relative_to(ROOT)}: duplicate storage variants: {', '.join(duplicates)}")
         if not variants:
             errors.append(f"{source.relative_to(ROOT)}: storage enum has no variants")
+
+reference = subprocess.run(
+    [sys.executable, "-I", str(ROOT / "scripts" / "gen_storage_reference.py"), "--check"],
+    capture_output=True,
+    text=True,
+)
+if reference.returncode != 0:
+    errors.append(reference.stdout.strip() or "docs/storage_reference.md is stale")
 
 if errors:
     print("storage key validation failed:", *errors, sep="\n  ")

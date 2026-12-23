@@ -32,4 +32,8 @@ pub enum Error {
     InvalidCap = 11,
     /// A previous allocation is still within the configured cooldown.
     AllocationCooldownActive = 12,
+    /// The allocation would exceed the configured per-ledger-day limit.
+    DailyAllocationLimitExceeded = 13,
+    /// A configured daily allocation limit must be strictly positive.
+    InvalidDailyLimit = 14,
 }

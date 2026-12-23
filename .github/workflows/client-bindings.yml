@@ -16,41 +16,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Install Rust and WASM target
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: wasm32v1-none
 
       - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build contract WASM
-        run: cargo build --release --target wasm32v1-none
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
 
       - name: Install Stellar CLI
         run: cargo install stellar-cli --locked --version 27.0.0 --no-default-features
 
-      - name: Generate bindings
-        shell: bash
+      - name: Generate bindings from the deployable-contract manifest
+        run: bash scripts/generate-client-bindings.sh
+
+      - name: Fail when committed bindings are stale
+        run: git diff --exit-code -- bindings
+
+      - name: Typecheck the generated client package
         run: |
-          set -euo pipefail
-          target_dir="target/client-bindings"
-          mkdir -p "$target_dir/rust" "$target_dir/typescript"
-          for contract in invoice_escrow invoice_token payment_distributor; do
-            wasm="target/wasm32v1-none/release/${contract}.wasm"
-            test -s "$wasm"
-            stellar contract bindings rust --wasm "$wasm" > "$target_dir/rust/${contract}.rs"
-            stellar contract bindings typescript \
-              --wasm "$wasm" \
-              --output-dir "$target_dir/typescript/${contract}" \
-              --overwrite
-          done
+          npm install --prefix bindings
+          npm run typecheck --prefix bindings
 
       - name: Upload generated client bindings
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: contract-client-bindings
-          path: target/client-bindings/
+          path: bindings/
           if-no-files-found: error

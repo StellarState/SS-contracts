@@ -35,4 +35,27 @@ pub enum StorageKey {
     Escrow,
     Thresholds,
     Volume(Address),
+    /// Instance: `DecayConfig`.
+    DecayConfig,
+    /// Persistent: ledger of the wallet's last qualifying activity.
+    LastActivity(Address),
+    /// Persistent: tier last announced by `apply_decay`.
+    AnnouncedTier(Address),
+}
+
+/// Inactivity decay: one tier is lost per `interval_ledgers` without activity,
+/// never below `floor_tier`. An interval of 0 disables decay.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DecayConfig {
+    pub interval_ledgers: u32,
+    pub floor_tier: Tier,
+}
+
+/// Tier after inactivity decay and the ledger of the next decay step.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectiveTier {
+    pub tier: Tier,
+    pub next_decay_ledger: Option<u32>,
 }

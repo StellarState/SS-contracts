@@ -27,6 +27,16 @@ pub use types::{InvestorShare, InvoiceInfo, PerInvoiceSummary, StorageKey};
 
 const MAX_BATCH_SIZE: u32 = 20;
 
+/// Refresh instance keys (admin, operator) on every state-changing entrypoint.
+fn bump_instance(env: &Env) {
+    ss_common::ttl::extend_instance(env);
+}
+
+/// Refresh a persistent record using the shared retention policy.
+fn bump_record(env: &Env, key: &StorageKey) {
+    ss_common::ttl::extend_persistent(env, key);
+}
+
 #[contract]
 pub struct BatchSettlement;
 
@@ -40,6 +50,7 @@ impl BatchSettlement {
         env.storage()
             .instance()
             .set(&StorageKey::Operator, &operator);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -54,6 +65,7 @@ impl BatchSettlement {
         env.storage()
             .instance()
             .set(&StorageKey::Operator, &new_operator);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -100,7 +112,8 @@ impl BatchSettlement {
 
         env.storage()
             .persistent()
-            .set(&StorageKey::Invoice(invoice_id), &info);
+            .set(&StorageKey::Invoice(invoice_id.clone()), &info);
+        bump_record(&env, &StorageKey::Invoice(invoice_id));
         Ok(())
     }
 
@@ -148,11 +161,9 @@ impl BatchSettlement {
 
         for i in 0..invoice_ids.len() {
             let id = invoice_ids.get(i).unwrap();
-            let mut invoice: InvoiceInfo = env
-                .storage()
-                .persistent()
-                .get(&StorageKey::Invoice(id.clone()))
-                .unwrap();
+            let key = StorageKey::Invoice(id.clone());
+            bump_record(&env, &key);
+            let mut invoice: InvoiceInfo = env.storage().persistent().get(&key).unwrap();
 
             let mut distributed_amount: i128 = 0;
             let client = token::Client::new(&env, &invoice.token);
@@ -172,6 +183,7 @@ impl BatchSettlement {
             env.storage()
                 .persistent()
                 .set(&StorageKey::Invoice(id.clone()), &invoice);
+            bump_record(&env, &StorageKey::Invoice(id.clone()));
 
             let summary = PerInvoiceSummary {
                 invoice_id: id.clone(),
@@ -182,12 +194,14 @@ impl BatchSettlement {
 
             env.storage()
                 .persistent()
-                .set(&StorageKey::SettlementSummary(id), &summary);
+                .set(&StorageKey::SettlementSummary(id.clone()), &summary);
+            bump_record(&env, &StorageKey::SettlementSummary(id));
 
             summaries.push_back(summary);
         }
 
         events::batch_settlement_executed(&env, &caller, summaries.len(), &summaries);
+        bump_instance(&env);
 
         Ok(summaries)
     }
@@ -209,3 +223,12 @@ impl BatchSettlement {
             .ok_or(Error::InvoiceNotFound)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

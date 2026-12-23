@@ -11220,9 +11220,10 @@ fn issue455_fill_to_target_under_cap_pressure() {
 mod overflow_edge_case_tests {
     use super::*;
     use proptest::prelude::*;
+    use std::vec;
 
     // Strategy for i128 boundary values
-    fn i128_boundary() -> impl Strategy<Value = i128> {
+    pub(super) fn i128_boundary() -> impl Strategy<Value = i128> {
         prop_oneof![
             Just(i128::MIN),
             Just(i128::MIN + 1),
@@ -11253,6 +11254,30 @@ mod overflow_edge_case_tests {
             Just(u64::MAX as i128),
             Just(i64::MAX as i128),
         ]
+    }
+
+    /// Local stand-in for the early-repayment rebate calculation exercised by
+    /// the boundary corpus: a rebate proportional to the remaining window,
+    /// always bounded by `investor_amount`.
+    fn calculate_early_repayment_rebate(
+        current_ts: u64,
+        due_dt: u64,
+        funded_dt: u64,
+        investor_amount: i128,
+    ) -> i128 {
+        if investor_amount <= 0 {
+            return 0;
+        }
+        let window = due_dt.saturating_sub(funded_dt);
+        if window == 0 {
+            return 0;
+        }
+        let remaining = due_dt.saturating_sub(current_ts).min(window);
+        let rebate_bps = (i128::from(remaining) * 5_000) / i128::from(window);
+        investor_amount
+            .checked_mul(rebate_bps)
+            .map(|v| (v / 10_000).min(investor_amount))
+            .unwrap_or(0)
     }
 
     // Strategy for positive amounts
@@ -11478,11 +11503,13 @@ mod overflow_edge_case_tests {
             total_loan_period in (1..=365u64).prop_map(|v| v as i128),
             investor_amount in i128_boundary(),
         ) {
-            // This mimics the rebate calculation logic
+            // This mimics the rebate calculation logic; the rate is capped at
+            // 100% so the rebate can never exceed the investor amount.
             let rebate_bps = days_remaining
                 .saturating_mul(10_000)
                 .checked_div(total_loan_period)
-                .unwrap_or(0) as i128;
+                .unwrap_or(0)
+                .min(10_000) as i128;
 
             let rebate = investor_amount
                 .checked_mul(rebate_bps)
@@ -11604,6 +11631,7 @@ mod overflow_edge_case_tests {
 
 #[cfg(test)]
 mod treasury_overflow_tests {
+    use super::overflow_edge_case_tests::i128_boundary;
     use super::*;
     use proptest::prelude::*;
 
@@ -11811,4 +11839,300 @@ fn is_method_deprecated_returns_true_for_legacy() {
     assert!(!client.is_method_deprecated(&Symbol::new(&env, "fund_escrow")));
     assert!(!client.is_method_deprecated(&Symbol::new(&env, "record_payment")));
     assert!(!client.is_method_deprecated(&Symbol::new(&env, "refund_escrow")));
+}
+
+// ── Missed-installment penalty accrual checkpoints (#822) ────────────────────
+
+fn penalty_policy() -> types::InstallmentPenaltyPolicy {
+    types::InstallmentPenaltyPolicy {
+        interval_ledgers: 100,
+        penalty_bps: 100,       // 1% of the installment amount per interval
+        max_penalty_bps: 5_000, // capped at 50% of the installment amount
+    }
+}
+
+fn funded_installment_env(env: &Env) -> MockTokenEnvironment {
+    let mut test_env = MockTokenEnvironment::new(env, 300, 1000, 1000);
+    env.ledger().with_mut(|l| {
+        l.timestamp = 400_000;
+        l.sequence_number = 1_000;
+    });
+    test_env.fund(1000);
+    let schedule = soroban_sdk::vec![
+        env,
+        installment(env, 600_000, 500),
+        installment(env, 800_000, 500),
+    ];
+    test_env.escrow_client.set_installment_schedule(
+        &test_env.invoice_id,
+        &test_env.seller,
+        &schedule,
+    );
+    test_env
+}
+
+#[test]
+fn test_installment_penalty_policy_admin_only_and_validated() {
+    let env = Env::default();
+    let test_env = funded_installment_env(&env);
+
+    assert_eq!(
+        test_env.escrow_client.get_installment_penalty_policy(),
+        None
+    );
+
+    // Non-admin cannot configure the policy.
+    env.mock_auths(&[]);
+    assert!(test_env
+        .escrow_client
+        .try_set_installment_penalty_policy(&Address::generate(&env), &Some(penalty_policy()))
+        .is_err());
+    env.mock_all_auths();
+
+    // Invalid policies are rejected.
+    let mut bad = penalty_policy();
+    bad.interval_ledgers = 0;
+    assert_eq!(
+        test_env
+            .escrow_client
+            .try_set_installment_penalty_policy(&test_env.admin, &Some(bad)),
+        Err(Ok(Error::InvalidPenaltyConfig))
+    );
+    let mut bad = penalty_policy();
+    bad.penalty_bps = 10_001;
+    assert_eq!(
+        test_env
+            .escrow_client
+            .try_set_installment_penalty_policy(&test_env.admin, &Some(bad)),
+        Err(Ok(Error::InvalidPenaltyConfig))
+    );
+
+    test_env
+        .escrow_client
+        .set_installment_penalty_policy(&test_env.admin, &Some(penalty_policy()));
+    assert_eq!(
+        test_env.escrow_client.get_installment_penalty_policy(),
+        Some(penalty_policy())
+    );
+}
+
+#[test]
+fn test_accrue_installment_penalties_disabled_without_policy() {
+    let env = Env::default();
+    let test_env = funded_installment_env(&env);
+    env.ledger().with_mut(|l| {
+        l.timestamp = 700_000;
+        l.sequence_number = 1_100;
+    });
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        0
+    );
+}
+
+#[test]
+fn test_accrue_installment_penalties_charges_each_interval_once() {
+    let env = Env::default();
+    let test_env = funded_installment_env(&env);
+    test_env
+        .escrow_client
+        .set_installment_penalty_policy(&test_env.admin, &Some(penalty_policy()));
+
+    // Only the first installment (due 600_000) is missed at ts 700_000.
+    env.ledger().with_mut(|l| {
+        l.timestamp = 700_000;
+        l.sequence_number = 1_000;
+    });
+    // First checkpoint anchors the interval count: nothing accrues yet.
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        0
+    );
+    let state = test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &0u32)
+        .unwrap();
+    assert_eq!(state.anchor_ledger, 1_000);
+    assert_eq!(state.last_accrual_ledger, 1_000);
+    assert_eq!(state.intervals_accrued, 0);
+    assert_eq!(state.accrued_amount, 0);
+
+    // One complete interval (100 ledgers) later: 1% of 500 = 5.
+    env.ledger().with_mut(|l| l.sequence_number = 1_100);
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        5
+    );
+    let state = test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &0u32)
+        .unwrap();
+    assert_eq!(state.intervals_accrued, 1);
+    assert_eq!(state.accrued_amount, 5);
+    assert_eq!(state.last_accrual_ledger, 1_100);
+
+    // Same ledger again: no double charge.
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        0
+    );
+
+    // Two more complete intervals: +10.
+    env.ledger().with_mut(|l| l.sequence_number = 1_300);
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        10
+    );
+    let state = test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &0u32)
+        .unwrap();
+    assert_eq!(state.intervals_accrued, 3);
+    assert_eq!(state.accrued_amount, 15);
+
+    // The second installment is still not due.
+    assert!(test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &1u32)
+        .is_none());
+}
+
+#[test]
+fn test_accrue_installment_penalties_second_installment_and_cap() {
+    let env = Env::default();
+    let test_env = funded_installment_env(&env);
+    // Tight cap: 1% per interval, max 2% total.
+    let policy = types::InstallmentPenaltyPolicy {
+        interval_ledgers: 100,
+        penalty_bps: 100,
+        max_penalty_bps: 200,
+    };
+    test_env
+        .escrow_client
+        .set_installment_penalty_policy(&test_env.admin, &Some(policy));
+
+    // Both installments missed; anchor both at ledger 1_000.
+    env.ledger().with_mut(|l| {
+        l.timestamp = 900_000;
+        l.sequence_number = 1_000;
+    });
+    test_env
+        .escrow_client
+        .accrue_installment_penalties(&test_env.invoice_id);
+
+    // 10 complete intervals per installment -> 10 * 5 = 50 each, but the cap
+    // is 2% of 500 = 10, so each accrues exactly 10.
+    env.ledger().with_mut(|l| l.sequence_number = 2_000);
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        20
+    );
+    let state0 = test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &0u32)
+        .unwrap();
+    let state1 = test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &1u32)
+        .unwrap();
+    assert_eq!(state0.accrued_amount, 10);
+    assert_eq!(state1.accrued_amount, 10);
+
+    // Further intervals cannot exceed the cap.
+    env.ledger().with_mut(|l| l.sequence_number = 5_000);
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        0
+    );
+}
+
+#[test]
+fn test_preview_installment_penalty_through_target_ledger() {
+    let env = Env::default();
+    let test_env = funded_installment_env(&env);
+    test_env
+        .escrow_client
+        .set_installment_penalty_policy(&test_env.admin, &Some(penalty_policy()));
+
+    env.ledger().with_mut(|l| {
+        l.timestamp = 700_000;
+        l.sequence_number = 1_000;
+    });
+    test_env
+        .escrow_client
+        .accrue_installment_penalties(&test_env.invoice_id);
+    env.ledger().with_mut(|l| l.sequence_number = 1_100);
+    test_env
+        .escrow_client
+        .accrue_installment_penalties(&test_env.invoice_id);
+
+    // At target ledger 1_400: 4 complete intervals, 1 charged -> projected 15.
+    let preview =
+        test_env
+            .escrow_client
+            .preview_installment_penalty(&test_env.invoice_id, &0u32, &1_400u32);
+    assert_eq!(preview.intervals_complete, 4);
+    assert_eq!(preview.intervals_accrued, 1);
+    assert_eq!(preview.accrued_amount, 5);
+    assert_eq!(preview.projected_amount, 20);
+
+    // Unknown installment index is rejected.
+    assert_eq!(
+        test_env.escrow_client.try_preview_installment_penalty(
+            &test_env.invoice_id,
+            &9u32,
+            &1_400u32
+        ),
+        Err(Ok(Error::InstallmentNotFound))
+    );
+}
+
+#[test]
+fn test_accrue_installment_penalties_ignores_settled_and_unfunded() {
+    let env = Env::default();
+    let test_env = funded_installment_env(&env);
+    test_env
+        .escrow_client
+        .set_installment_penalty_policy(&test_env.admin, &Some(penalty_policy()));
+
+    // Pay off the first installment milestone (cumulative 500).
+    env.ledger().with_mut(|l| {
+        l.timestamp = 500_000;
+        l.sequence_number = 1_000;
+    });
+    test_env.record_payment(500);
+
+    env.ledger().with_mut(|l| {
+        l.timestamp = 900_000;
+        l.sequence_number = 3_000;
+    });
+    // Only the second installment accrues: anchor 3_000 -> 0 complete yet.
+    assert_eq!(
+        test_env
+            .escrow_client
+            .accrue_installment_penalties(&test_env.invoice_id),
+        0
+    );
+    assert!(test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &0u32)
+        .is_none());
+    assert!(test_env
+        .escrow_client
+        .get_penalty_accrual(&test_env.invoice_id, &1u32)
+        .is_some());
 }

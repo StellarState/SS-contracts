@@ -41,6 +41,31 @@ fn set_admin(env: &Env, admin: &Address) {
 #[contract]
 pub struct InvoiceGreylistingContract;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Greylist: hold record; kept until the hold expires and is read for the last time.
+// - HolderBalance: per-holder balance used for exit checks; kept while held.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &StorageKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 #[contractimpl]
 impl InvoiceGreylistingContract {
     pub fn initialize(env: Env, admin: Address) -> Result<(), Error> {
@@ -49,6 +74,7 @@ impl InvoiceGreylistingContract {
             return Err(Error::AlreadyInit);
         }
         set_admin(&env, &admin);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -85,6 +111,8 @@ impl InvoiceGreylistingContract {
         env.storage()
             .persistent()
             .set(&StorageKey::Greylist(invoice_id.clone()), &record);
+        bump_instance(&env);
+        bump(&env, &StorageKey::Greylist(invoice_id.clone()));
 
         events::invoice_greylisted(&env, &invoice_id, &reason, duration_seconds);
 
@@ -92,11 +120,7 @@ impl InvoiceGreylistingContract {
     }
 
     /// Admin-only: explicitly clears the greylist hold for an invoice.
-    pub fn clear_greylist(
-        env: Env,
-        admin: Address,
-        invoice_id: BytesN<32>,
-    ) -> Result<(), Error> {
+    pub fn clear_greylist(env: Env, admin: Address, invoice_id: BytesN<32>) -> Result<(), Error> {
         let stored_admin = get_admin(&env).ok_or(Error::NotInit)?;
         if admin != stored_admin {
             return Err(Error::Unauthorized);
@@ -117,6 +141,8 @@ impl InvoiceGreylistingContract {
         env.storage()
             .persistent()
             .set(&StorageKey::Greylist(invoice_id.clone()), &record);
+        bump_instance(&env);
+        bump(&env, &StorageKey::Greylist(invoice_id.clone()));
 
         events::greylist_cleared(&env, &invoice_id);
 
@@ -145,10 +171,7 @@ impl InvoiceGreylistingContract {
     }
 
     /// Returns the greylist record for an invoice if one exists.
-    pub fn get_greylist_status(
-        env: Env,
-        invoice_id: BytesN<32>,
-    ) -> Result<GreylistRecord, Error> {
+    pub fn get_greylist_status(env: Env, invoice_id: BytesN<32>) -> Result<GreylistRecord, Error> {
         let mut record: GreylistRecord = env
             .storage()
             .persistent()
@@ -177,10 +200,10 @@ impl InvoiceGreylistingContract {
         }
         caller.require_auth();
 
-        env.storage().persistent().set(
-            &StorageKey::HolderBalance(invoice_id, holder),
-            &amount,
-        );
+        let key = StorageKey::HolderBalance(invoice_id, holder);
+        env.storage().persistent().set(&key, &amount);
+        bump_instance(&env);
+        bump(&env, &key);
         Ok(())
     }
 
@@ -200,6 +223,8 @@ impl InvoiceGreylistingContract {
         let key = StorageKey::HolderBalance(invoice_id, investor);
         let current: i128 = env.storage().persistent().get(&key).unwrap_or(0);
         env.storage().persistent().set(&key, &(current + amount));
+        bump_instance(&env);
+        bump(&env, &key);
         Ok(())
     }
 
@@ -219,6 +244,17 @@ impl InvoiceGreylistingContract {
         }
 
         env.storage().persistent().set(&key, &(balance - amount));
+        bump_instance(&env);
+        bump(&env, &key);
         Ok(())
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

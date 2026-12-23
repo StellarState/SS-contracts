@@ -358,6 +358,7 @@ fn transfer_rejected_when_paused() {
 
     env.mock_all_auths();
     client.mint(&admin, &1000, &admin);
+    client.pause(&admin);
     client.mint(&admin, &1000, &minter);
     client.set_paused(&true);
 

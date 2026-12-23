@@ -305,3 +305,56 @@ fn the_event_carries_the_invoice_days_and_reason() {
     assert_eq!(days, 10);
     assert_eq!(reason, String::from_str(&env, "verified hardship"));
 }
+
+#[test]
+fn a_voted_maturity_moves_the_due_date_and_the_extension_follows() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let due = START + DUE_IN_DAYS * ONE_DAY;
+    ctx.register(due);
+    ctx.grant(10, "hardship");
+    let before = ctx.client.get_grace_status(&ctx.invoice_id);
+    assert_eq!(
+        before.extension_end,
+        due + (GRACE_PERIOD_DAYS as u64 + 10) * ONE_DAY
+    );
+
+    // `invoice-extension` moved the maturity 20 days later.
+    let new_due = due + 20 * ONE_DAY;
+    ctx.client.update_due_date(&ctx.invoice_id, &new_due);
+    assert_eq!(env.auths()[0].0, ctx.admin);
+
+    let after = ctx.client.get_grace_status(&ctx.invoice_id);
+    assert_eq!(after.due_date, new_due);
+    assert_eq!(after.standard_grace_end, new_due + 5 * ONE_DAY);
+    assert_eq!(after.extension_days, 10);
+    assert_eq!(after.extension_end, new_due + 15 * ONE_DAY);
+
+    // The penalty pause follows the single effective date.
+    env.ledger().set_timestamp(before.extension_end + 1);
+    assert!(ctx.client.is_penalty_paused(&ctx.invoice_id));
+    env.ledger().set_timestamp(after.extension_end + 1);
+    assert!(!ctx.client.is_penalty_paused(&ctx.invoice_id));
+}
+
+#[test]
+fn the_due_date_only_moves_later_and_for_known_invoices() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let due = START + DUE_IN_DAYS * ONE_DAY;
+    assert_eq!(
+        ctx.client.try_update_due_date(&ctx.invoice_id, &due),
+        Err(Ok(Error::InvoiceNotFound))
+    );
+    ctx.register(due);
+    assert_eq!(
+        ctx.client.try_update_due_date(&ctx.invoice_id, &(due - 1)),
+        Err(Ok(Error::InvalidDueDate))
+    );
+    assert_eq!(
+        ctx.client.try_update_due_date(&ctx.invoice_id, &0),
+        Err(Ok(Error::InvalidDueDate))
+    );
+    ctx.client.update_due_date(&ctx.invoice_id, &due);
+    assert_eq!(ctx.client.get_grace_status(&ctx.invoice_id).due_date, due);
+}

@@ -428,6 +428,14 @@ impl PaymentDistributor {
 
         state.paid_distributed = paid_amount;
         storage::set_distribution(&env, &escrow_contract, &invoice_id, &state);
+        // Issue #702: a payout consumes the invoice's own reserve, never another's.
+        storage::release_invoice_reserve(
+            &env,
+            &escrow_contract,
+            &token,
+            &invoice_id,
+            payment_amount,
+        );
 
         // Issue #123: Enhanced structured payment distribution audit event
         events::payment_distributed(
@@ -549,6 +557,12 @@ impl PaymentDistributor {
     /// weight_N]` to split `refund_amount` pro-rata across funders by
     /// contribution weight. Integer-division dust is assigned to the last
     /// funder so the full amount is always conserved.
+    ///
+    /// The escrow origin policy matches `distribute_payment` and `refund_excess`
+    /// (Issue #701): once an escrow is bound with `set_escrow_contract` only
+    /// that address may call this, and the check runs before any state change
+    /// or token transfer. With no escrow bound the call stays open to any
+    /// authorizing origin.
     pub fn distribute_refund(
         env: Env,
         escrow_contract: Address,
@@ -846,7 +860,9 @@ impl PaymentDistributor {
         admin.require_auth();
 
         let token_client = token::Client::new(&env, &token);
-        let balance = token_client.balance(&env.current_contract_address());
+        // Issue #702: dust is the unreserved residual, not the whole holding.
+        let balance = token_client.balance(&env.current_contract_address())
+            - storage::get_token_reserved(&env, &token);
         if balance <= 0 {
             return Err(Error::NothingToSweep);
         }
@@ -857,6 +873,72 @@ impl PaymentDistributor {
 
         events::dust_swept(&env, &admin, &token, &fee_recipient, balance);
         Ok(balance)
+    }
+
+    /// Issue #702: earmark `amount` of the unreserved `token` balance for one
+    /// invoice. The escrow calls this after depositing, so the funds are
+    /// attributed to the invoice and cannot be refunded or swept as another
+    /// invoice's surplus. Fails with `InsufficientBalance` when the unreserved
+    /// balance is smaller than `amount`.
+    pub fn reserve_for_invoice(
+        env: Env,
+        escrow_contract: Address,
+        token: Address,
+        invoice_id: Symbol,
+        amount: i128,
+    ) -> Result<(), Error> {
+        acquire_lock(&env)?;
+        storage::get_admin(&env).ok_or(Error::NotInit)?;
+        escrow_contract.require_auth();
+        if let Some(whitelisted) = storage::get_escrow_contract(&env) {
+            if whitelisted != escrow_contract {
+                return Err(Error::UnauthorizedEscrow);
+            }
+        }
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let token_client = token::Client::new(&env, &token);
+        let unreserved = token_client.balance(&env.current_contract_address())
+            - storage::get_token_reserved(&env, &token);
+        if unreserved < amount {
+            return Err(Error::InsufficientBalance);
+        }
+        storage::add_invoice_reserve(&env, &escrow_contract, &token, &invoice_id, amount)
+            .ok_or(Error::Overflow)?;
+        release_lock(&env);
+        Ok(())
+    }
+
+    /// Issue #702: return only the invoice's own remaining reserve to the
+    /// escrow. Calling it again returns `NothingToRefund`.
+    pub fn refund_invoice_excess(
+        env: Env,
+        escrow_contract: Address,
+        token: Address,
+        invoice_id: Symbol,
+    ) -> Result<i128, Error> {
+        acquire_lock(&env)?;
+        storage::get_admin(&env).ok_or(Error::NotInit)?;
+        escrow_contract.require_auth();
+        if let Some(whitelisted) = storage::get_escrow_contract(&env) {
+            if whitelisted != escrow_contract {
+                return Err(Error::UnauthorizedEscrow);
+            }
+        }
+        let remaining = storage::get_invoice_reserve(&env, &escrow_contract, &token, &invoice_id);
+        if remaining <= 0 {
+            return Err(Error::NothingToRefund);
+        }
+        storage::release_invoice_reserve(&env, &escrow_contract, &token, &invoice_id, remaining);
+        token::Client::new(&env, &token).transfer(
+            &env.current_contract_address(),
+            &escrow_contract,
+            &remaining,
+        );
+        events::excess_refunded(&env, &escrow_contract, &token, &invoice_id, remaining);
+        release_lock(&env);
+        Ok(remaining)
     }
 
     /// Issue #482: automated refund fallback for excess funds.
@@ -875,11 +957,11 @@ impl PaymentDistributor {
     /// to the platform. Only the escrow bound to the distribution is allowed to
     /// call it, and the call must be authorized by that escrow.
     ///
-    /// Note this returns the full remaining balance of `token`, not a
-    /// per-invoice remainder: the distributor does not track deposits per
-    /// invoice, so it cannot attribute a surplus to a specific one. Callers
-    /// should only invoke it when no other distribution is in flight, which is
-    /// the case at the end of an escrow's settlement.
+    /// Note this returns the full *unreserved* balance of `token`. Amounts an
+    /// escrow earmarked with `reserve_for_invoice` stay in the distributor
+    /// (Issue #702); use `refund_invoice_excess` to recover one invoice's own
+    /// reserve. Without reservations the whole balance is returned, so callers
+    /// should only invoke this when no other distribution is in flight.
     ///
     /// Returns the amount refunded.
     pub fn refund_excess(
@@ -901,7 +983,10 @@ impl PaymentDistributor {
 
         let contract_addr = env.current_contract_address();
         let token_client = token::Client::new(&env, &token);
-        let balance = token_client.balance(&contract_addr);
+        // Issue #702: only the unreserved balance is surplus; amounts reserved
+        // for pending invoice payouts stay put.
+        let balance =
+            token_client.balance(&contract_addr) - storage::get_token_reserved(&env, &token);
         if balance <= 0 {
             return Err(Error::NothingToRefund);
         }
@@ -1132,3 +1217,20 @@ mod integration_test;
 mod test;
 #[cfg(test)]
 mod test_fee_promotion;
+
+#[cfg(test)]
+mod refund_origin_tests;
+
+#[cfg(test)]
+mod reserve_tests;
+
+#[cfg(test)]
+mod benchmarks;
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

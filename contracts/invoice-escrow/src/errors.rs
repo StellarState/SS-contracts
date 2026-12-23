@@ -172,4 +172,6 @@ pub enum Error {
     ReceiptLimitReached = 79,
     /// Pending settlement proposal has expired.
     SettlementProposalExpired = 80,
+    /// No installment milestone exists at the requested schedule position.
+    InstallmentNotFound = 81,
 }

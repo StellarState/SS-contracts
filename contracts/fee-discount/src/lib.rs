@@ -76,7 +76,8 @@ fn apply_discount(
 ) -> Result<(LoyaltyTier, i128, i128), Error> {
     let tier = get_wallet_tier(env, wallet);
     let bps = discount_bps_for_tier(tier);
-    let discount = original_fee.checked_mul(bps).ok_or(Error::Overflow)? / BPS_DENOMINATOR;
+    let discount = ss_common::math::mul_bps(original_fee, bps, ss_common::math::Rounding::Down)
+        .ok_or(Error::Overflow)?;
     let final_fee = original_fee.checked_sub(discount).ok_or(Error::Overflow)?;
     Ok((tier, discount, final_fee))
 }
@@ -224,3 +225,12 @@ impl FeeDiscount {
         Ok(final_fee)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

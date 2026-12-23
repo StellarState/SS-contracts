@@ -31,6 +31,32 @@ const MAX_POOL_INVOICES: u32 = 20;
 #[contract]
 pub struct InvoicePool;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Pool: kept while the pool holds funds.
+// - InvoiceYield: kept while any pool references the invoice.
+// - Position: kept while the investor holds a pool position.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &StorageKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 fn load_admin(env: &Env) -> Result<Address, Error> {
     env.storage()
         .instance()
@@ -54,6 +80,7 @@ impl InvoicePool {
         env.storage().instance().set(&StorageKey::Admin, &admin);
         env.storage().instance().set(&StorageKey::Token, &token);
         env.storage().instance().set(&StorageKey::NextPoolId, &1u32);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -108,6 +135,8 @@ impl InvoicePool {
         env.storage()
             .persistent()
             .set(&StorageKey::Pool(pool_id), &pool);
+        bump_instance(&env);
+        bump(&env, &StorageKey::Pool(pool_id));
 
         events::pool_created(&env, pool_id, &invoice_ids, &allocation_weights);
         Ok(pool_id)
@@ -122,7 +151,9 @@ impl InvoicePool {
         load_admin(&env)?.require_auth();
         env.storage()
             .persistent()
-            .set(&StorageKey::InvoiceYield(invoice_id), &yield_bps);
+            .set(&StorageKey::InvoiceYield(invoice_id.clone()), &yield_bps);
+        bump_instance(&env);
+        bump(&env, &StorageKey::InvoiceYield(invoice_id));
         Ok(())
     }
 
@@ -183,6 +214,9 @@ impl InvoicePool {
         env.storage()
             .persistent()
             .set(&position_key, &(position + amount));
+        bump_instance(&env);
+        bump(&env, &StorageKey::Pool(pool_id));
+        bump(&env, &position_key);
 
         events::pool_investment_executed(&env, pool_id, &investor, amount, &pool.allocations);
         Ok(())
@@ -220,3 +254,12 @@ impl InvoicePool {
             .unwrap_or(0)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

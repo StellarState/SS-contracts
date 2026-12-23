@@ -2,7 +2,7 @@
 
 use soroban_sdk::{Address, Env, Vec};
 
-use crate::types::{AllocationRecord, StorageKey};
+use crate::types::{AllocationReceipt, AllocationRecord, StorageKey};
 
 /// Ledgers below which a persistent entry's TTL is extended (~7 days at 5s/ledger).
 pub const TTL_THRESHOLD: u32 = 120_960;
@@ -206,6 +206,94 @@ pub fn set_source_cap(env: &Env, source: &Address, cap: Option<i128>) {
             env.storage().persistent().remove(&key);
         }
     }
+}
+
+pub fn get_daily_allocation_limit(env: &Env) -> Option<i128> {
+    env.storage()
+        .instance()
+        .get::<_, Option<i128>>(&StorageKey::DailyAllocationLimit)
+        .flatten()
+}
+
+pub fn set_daily_allocation_limit(env: &Env, limit: Option<i128>) {
+    env.storage()
+        .instance()
+        .set(&StorageKey::DailyAllocationLimit, &limit);
+}
+
+pub fn get_daily_allocation_total(env: &Env, ledger_day: u64) -> i128 {
+    env.storage()
+        .persistent()
+        .get(&StorageKey::DailyAllocationTotal(ledger_day))
+        .unwrap_or(0)
+}
+
+pub fn set_daily_allocation_total(env: &Env, ledger_day: u64, total: i128) {
+    let key = StorageKey::DailyAllocationTotal(ledger_day);
+    env.storage().persistent().set(&key, &total);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, MIN_TTL_EXTEND);
+}
+
+pub fn get_daily_limit_notified_day(env: &Env) -> Option<u64> {
+    env.storage()
+        .instance()
+        .get(&StorageKey::DailyLimitNotifiedDay)
+}
+
+pub fn set_daily_limit_notified_day(env: &Env, ledger_day: u64) {
+    env.storage()
+        .instance()
+        .set(&StorageKey::DailyLimitNotifiedDay, &ledger_day);
+}
+
+/// Current treasury balance revision; bumped by every balance mutation.
+pub fn get_balance_revision(env: &Env) -> u64 {
+    env.storage()
+        .instance()
+        .get(&StorageKey::BalanceRevision)
+        .unwrap_or(0)
+}
+
+pub fn bump_balance_revision(env: &Env) -> u64 {
+    let revision = get_balance_revision(env) + 1;
+    env.storage()
+        .instance()
+        .set(&StorageKey::BalanceRevision, &revision);
+    revision
+}
+
+pub fn get_receipt_count(env: &Env) -> u32 {
+    env.storage()
+        .instance()
+        .get(&StorageKey::ReceiptCount)
+        .unwrap_or(0)
+}
+
+pub fn get_receipt(env: &Env, index: u32) -> Option<AllocationReceipt> {
+    let key = StorageKey::AllocationReceipt(index);
+    let data = env.storage().persistent().get(&key);
+    if data.is_some() {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
+    data
+}
+
+/// Append a signed allocation receipt, returning its assigned index.
+pub fn push_receipt(env: &Env, receipt: &AllocationReceipt) -> u32 {
+    let index = get_receipt_count(env);
+    let key = StorageKey::AllocationReceipt(index);
+    env.storage().persistent().set(&key, receipt);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, MIN_TTL_EXTEND);
+    env.storage()
+        .instance()
+        .set(&StorageKey::ReceiptCount, &(index + 1));
+    index
 }
 
 pub fn get_source_daily_total(env: &Env, source: &Address, ledger_day: u64) -> i128 {

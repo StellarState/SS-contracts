@@ -1,7 +1,7 @@
 #![cfg(test)]
 #![allow(deprecated)]
 
-use soroban_sdk::testutils::{Address as _, Events};
+use soroban_sdk::testutils::{Address as _, Events, Ledger as _};
 use soroban_sdk::{symbol_short, Address, BytesN, Env, Symbol, TryFromVal, TryIntoVal, Val, Vec};
 
 use crate::{
@@ -367,4 +367,14 @@ fn test_independent_conservation_across_waterfall_matrix() {
             }
         }
     }
+}
+
+#[test]
+fn records_survive_past_default_ttl() {
+    let env = Env::default();
+    let (_issuer, id, client) = setup_tranche(&env, 1, 600, 400, 0);
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    let status = client.get_tranche_status(&id);
+    assert_eq!(status.senior_filled, 600);
+    assert_eq!(status.junior_filled, 400);
 }

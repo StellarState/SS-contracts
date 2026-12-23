@@ -7,6 +7,9 @@ mod errors;
 mod events;
 mod types;
 
+#[cfg(test)]
+mod test;
+
 pub use errors::Error;
 pub use types::{DataKey, PriceObservation, StabilisationStatus};
 
@@ -236,3 +239,12 @@ impl PriceStabilisationContract {
         }
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

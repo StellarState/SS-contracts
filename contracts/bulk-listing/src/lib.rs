@@ -31,6 +31,31 @@ const BPS_DENOMINATOR: i128 = 10_000;
 #[contract]
 pub struct BulkListing;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Listing: individual listing; kept while the listing is for sale.
+// - Bulk: index of listing ids per bulk call; kept as long as its listings.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &StorageKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 #[contractimpl]
 impl BulkListing {
     pub fn initialize(
@@ -54,6 +79,7 @@ impl BulkListing {
             .instance()
             .set(&StorageKey::NextListingId, &1u32);
         env.storage().instance().set(&StorageKey::NextBulkId, &1u32);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -125,6 +151,7 @@ impl BulkListing {
             env.storage()
                 .persistent()
                 .set(&StorageKey::Listing(listing_id), &listing);
+            bump(&env, &StorageKey::Listing(listing_id));
             listing_ids.push_back(listing_id);
             listing_id += 1;
         }
@@ -146,6 +173,9 @@ impl BulkListing {
                 listing_ids: listing_ids.clone(),
             },
         );
+
+        bump_instance(&env);
+        bump(&env, &StorageKey::Bulk(bulk_id));
 
         events::bulk_listing_created(&env, bulk_id, &seller, &listing_ids, &items, total_fee);
         Ok(bulk_id)
@@ -171,3 +201,12 @@ impl BulkListing {
         Ok(listings)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

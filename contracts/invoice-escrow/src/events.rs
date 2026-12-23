@@ -534,3 +534,27 @@ pub fn allocation_applied(
         (strategy as u32, total_allocated),
     );
 }
+
+/// Publish `penalty_accrued` when a missed installment accrues penalty for a
+/// batch of newly-complete accrual intervals (#822).
+pub fn penalty_accrued(
+    env: &Env,
+    inv_id: Symbol,
+    installment_index: u32,
+    from_interval: u32,
+    to_interval: u32,
+    amount: i128,
+    ledger: u32,
+) {
+    env.events().publish(
+        (Symbol::new(env, "penalty_accrued"),),
+        (
+            inv_id,
+            installment_index,
+            from_interval,
+            to_interval,
+            amount,
+            ledger,
+        ),
+    );
+}

@@ -91,6 +91,32 @@ impl InvoiceHardshipExtension {
         Ok(())
     }
 
+    /// Admin-only: move the due date of a registered invoice later.
+    ///
+    /// `invoice-extension` owns the maturity of an invoice (voted extensions).
+    /// After it executes one, the admin passes the new maturity here so this
+    /// contract has one effective due date: the standard grace end and any
+    /// hardship extension end are recomputed from it, and hardship days stay on
+    /// top. The due date can only move later.
+    pub fn update_due_date(env: Env, invoice_id: Symbol, due_date: u64) -> Result<(), Error> {
+        Self::require_admin(&env)?;
+        let mut invoice = storage::get_invoice(&env, &invoice_id)?;
+        if due_date == 0 || due_date < invoice.due_date {
+            return Err(Error::InvalidDueDate);
+        }
+        let days = storage::get_grace_period_days(&env) as u64;
+        invoice.due_date = due_date;
+        invoice.standard_grace_end = due_date + days * SECONDS_PER_DAY;
+        storage::set_invoice(&env, &invoice);
+
+        if let Some(mut extension) = storage::get_extension(&env, &invoice_id) {
+            extension.extension_end =
+                invoice.standard_grace_end + (extension.additional_days as u64) * SECONDS_PER_DAY;
+            storage::set_extension(&env, &extension);
+        }
+        Ok(())
+    }
+
     /// Admin-only: grant a hardship extension to the issuer of an invoice.
     ///
     /// The extension adds at most 30 days to the standard grace period of the
@@ -184,3 +210,12 @@ impl InvoiceHardshipExtension {
         Ok(())
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

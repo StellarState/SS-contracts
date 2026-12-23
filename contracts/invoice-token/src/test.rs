@@ -945,6 +945,14 @@ fn test_mint_authorization_and_invalid_amount() {
     assert_eq!(client.balance(&recipient), 100);
     assert_eq!(client.total_supply(), 100);
 
+    let minter_unauthorized = client.try_mint(&recipient, &50, &minter);
+    assert_eq!(
+        minter_unauthorized,
+        Err(Ok(crate::errors::Error::Unauthorized))
+    );
+    assert_eq!(client.balance(&recipient), 100);
+    assert_eq!(client.total_supply(), 100);
+
     let unauthorized = client.try_mint(&recipient, &25, &stranger);
     assert_eq!(unauthorized, Err(Ok(crate::errors::Error::Unauthorized)));
 
@@ -3022,6 +3030,7 @@ fn test_authorized_mint_and_invalid_invoice_metadata() {
         &1,
     );
     client.mint(&recipient, &250, &admin);
+    client.mint(&recipient, &250, &minter);
     assert_eq!(client.balance(&recipient), 250);
     assert_eq!(client.total_supply(), 250);
     assert_eq!(client.invoice_id(), invoice_id);

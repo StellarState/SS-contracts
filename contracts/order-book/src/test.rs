@@ -1,7 +1,11 @@
 #![allow(deprecated, unused_variables, dead_code, unused_mut, clippy::all)]
 
 use super::*;
-use soroban_sdk::{testutils::Address as _, token::StellarAssetClient, Address, BytesN, Env};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _},
+    token::StellarAssetClient,
+    Address, BytesN, Env,
+};
 
 #[test]
 fn test_place_buy_order_and_cancel() {
@@ -133,4 +137,25 @@ fn test_unmatched_orders_remain_open_when_ask_too_high() {
     let open_orders = client.get_open_orders(&invoice_id);
     assert_eq!(open_orders.len(), 1);
     assert_eq!(open_orders.get(0).unwrap().fraction_amount, 10);
+}
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(OrderBook, ());
+    let client = OrderBookClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let token = env
+        .register_stellar_asset_contract_v2(admin.clone())
+        .address();
+    let buyer = Address::generate(&env);
+    StellarAssetClient::new(&env, &token).mint(&buyer, &1_000);
+    client.initialize(&admin, &token);
+    let invoice_id = BytesN::from_array(&env, &[1u8; 32]);
+    let order_id = client.place_buy_order(&buyer, &invoice_id, &10, &100);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    assert_eq!(client.get_order(&order_id).fraction_amount, 10);
+    assert_eq!(client.get_open_orders(&invoice_id).len(), 1);
 }

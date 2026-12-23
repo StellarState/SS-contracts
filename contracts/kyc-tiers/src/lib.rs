@@ -8,7 +8,16 @@
 #![allow(dead_code)]
 #![allow(deprecated, unused_variables, unused_mut, dead_code, clippy::too_many_arguments, clippy::needless_borrows_for_generic_args, clippy::len_zero, clippy::collapsible_if, clippy::unnecessary_cast, clippy::implicit_saturating_sub)]
 
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env};
+use soroban_sdk::{contract, contracterror, contractimpl, contracttype, symbol_short, Address, Env};
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Error {
+    AlreadyInitialized = 1,
+    NotInitialized = 2,
+    LimitExceeded = 3,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 #[contracttype]
@@ -43,19 +52,27 @@ pub enum DataKey {
 #[contract]
 pub struct KYCTiersContract;
 
+fn admin(env: &Env) -> Result<Address, Error> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Admin)
+        .ok_or(Error::NotInitialized)
+}
+
 #[contractimpl]
 impl KYCTiersContract {
     /// Initialize the contract with an admin
-    pub fn initialize(env: Env, admin: Address) {
+    pub fn initialize(env: Env, admin_addr: Address) -> Result<(), Error> {
         if env.storage().instance().has(&DataKey::Admin) {
-            panic!("Already initialized");
+            return Err(Error::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&DataKey::Admin, &admin_addr);
+        Ok(())
     }
 
     /// Set KYC tier for a wallet (admin-only)
-    pub fn set_kyc_tier(env: Env, wallet: Address, tier: KYCTier) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+    pub fn set_kyc_tier(env: Env, wallet: Address, tier: KYCTier) -> Result<(), Error> {
+        let admin = admin(&env)?;
         admin.require_auth();
 
         let wallet_key = DataKey::WalletKYC(wallet.clone());
@@ -91,6 +108,7 @@ impl KYCTiersContract {
 
         env.events()
             .publish((symbol_short!("tier_upd"), wallet), (old_tier, tier));
+        Ok(())
     }
 
     /// Get investment limits for a wallet's current tier
@@ -124,7 +142,7 @@ impl KYCTiersContract {
     }
 
     /// Validate investment amount against tier limits
-    pub fn validate_investment(env: Env, wallet: Address, amount: i128) -> bool {
+    pub fn validate_investment(env: Env, wallet: Address, amount: i128) -> Result<bool, Error> {
         let wallet_key = DataKey::WalletKYC(wallet.clone());
 
         let (tier, cumulative_invested) = if let Some(wallet_kyc) =
@@ -141,16 +159,16 @@ impl KYCTiersContract {
 
         // Check per-invoice limit
         if amount > limits.per_invoice {
-            panic!("LimitExceeded");
+            return Err(Error::LimitExceeded);
         }
 
         // Check cumulative limit
         if cumulative_invested + amount > limits.cumulative {
-            panic!("LimitExceeded");
+            return Err(Error::LimitExceeded);
         }
 
         // Update cumulative invested
-        let mut wallet_kyc = WalletKYC {
+        let wallet_kyc = WalletKYC {
             wallet: wallet.clone(),
             tier,
             cumulative_invested: cumulative_invested + amount,
@@ -158,7 +176,7 @@ impl KYCTiersContract {
 
         env.storage().persistent().set(&wallet_key, &wallet_kyc);
 
-        true
+        Ok(true)
     }
 
     /// Get wallet's current tier
@@ -198,14 +216,19 @@ mod test {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::Env;
 
-    #[test]
-    fn test_set_kyc_tier() {
+    fn setup() -> (Env, KYCTiersContractClient<'static>, Address, Address) {
         let env = Env::default();
-        let contract_id = env.register_contract(None, KYCTiersContract);
+        env.mock_all_auths();
+        let contract_id = env.register(KYCTiersContract, ());
         let client = KYCTiersContractClient::new(&env, &contract_id);
-
         let admin = Address::generate(&env);
         let wallet = Address::generate(&env);
+        (env, client, admin, wallet)
+    }
+
+    #[test]
+    fn test_set_kyc_tier() {
+        let (_env, client, admin, wallet) = setup();
 
         client.initialize(&admin);
         client.set_kyc_tier(&wallet, &KYCTier::Verified);
@@ -216,12 +239,7 @@ mod test {
 
     #[test]
     fn test_investment_limits() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, KYCTiersContract);
-        let client = KYCTiersContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
-        let wallet = Address::generate(&env);
+        let (_env, client, admin, wallet) = setup();
 
         client.initialize(&admin);
         client.set_kyc_tier(&wallet, &KYCTier::Basic);
@@ -232,30 +250,23 @@ mod test {
     }
 
     #[test]
-    #[should_panic(expected = "LimitExceeded")]
     fn test_validate_investment_exceeds_limit() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, KYCTiersContract);
-        let client = KYCTiersContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
-        let wallet = Address::generate(&env);
+        let (_env, client, admin, wallet) = setup();
 
         client.initialize(&admin);
         client.set_kyc_tier(&wallet, &KYCTier::Basic);
 
         // Try to invest more than per-invoice limit
-        client.validate_investment(&wallet, &2000_0000000);
+        assert_eq!(
+            client.try_validate_investment(&wallet, &2000_0000000),
+            Err(Ok(Error::LimitExceeded))
+        );
+        assert_eq!(client.get_cumulative_invested(&wallet), 0);
     }
 
     #[test]
     fn test_accredited_unlimited() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, KYCTiersContract);
-        let client = KYCTiersContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
-        let wallet = Address::generate(&env);
+        let (_env, client, admin, wallet) = setup();
 
         client.initialize(&admin);
         client.set_kyc_tier(&wallet, &KYCTier::Accredited);
@@ -264,4 +275,27 @@ mod test {
         assert_eq!(limits.per_invoice, i128::MAX);
         assert_eq!(limits.cumulative, i128::MAX);
     }
+
+    #[test]
+    fn uninitialized_and_double_init_return_typed_errors() {
+        let (_env, client, admin, wallet) = setup();
+        assert_eq!(
+            client.try_set_kyc_tier(&wallet, &KYCTier::Verified),
+            Err(Ok(Error::NotInitialized))
+        );
+        client.initialize(&admin);
+        assert_eq!(
+            client.try_initialize(&admin),
+            Err(Ok(Error::AlreadyInitialized))
+        );
+    }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

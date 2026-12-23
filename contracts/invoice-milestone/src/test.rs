@@ -154,3 +154,17 @@ fn renewal_requires_admin_and_non_expired_ledger_boundary() {
         Err(Ok(Error::InvalidExpiry))
     );
 }
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let (env, client, _admin, issuer, _token) = setup();
+    let inv = invoice_id(&env);
+    client.create_milestones(&inv, &issuer, &make_milestones(&env));
+    client.verify_milestone(&inv, &0);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    let statuses = client.get_milestone_status(&inv);
+    assert_eq!(statuses.len(), 2);
+    assert!(statuses.get(0).unwrap().verified);
+    assert!(!statuses.get(1).unwrap().verified);
+}

@@ -291,3 +291,12 @@ fn set_pending(env: &Env, invoice_id: &BytesN<32>, pending: &Assignment) {
     store.set(&key, pending);
     store.extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

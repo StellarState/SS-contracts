@@ -1,7 +1,10 @@
 #![allow(deprecated, unused_variables, dead_code, unused_mut, clippy::all)]
 
 use super::*;
-use soroban_sdk::{testutils::Address as _, Address, Env};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _},
+    Address, Env,
+};
 
 #[test]
 fn test_initialize_and_default_score() {
@@ -112,4 +115,25 @@ fn test_unauthorized_caller_rejected() {
 
     let res = client.try_record_activity(&unauthorized_caller, &investor, &5, &0, &0, &0);
     assert!(res.is_err());
+}
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(InvestorScoring, ());
+    let client = InvestorScoringClient::new(&env, &contract_id);
+    let admin = Address::generate(&env);
+    let operator = Address::generate(&env);
+    let investor = Address::generate(&env);
+    client.initialize(&admin, &None);
+    client.set_authorized_contract(&operator, &true);
+    client.record_activity(&operator, &investor, &10, &0, &0, &50_000_000);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    let info = client.get_score(&investor);
+    assert_eq!(info.score, 275);
+    assert_eq!(info.metrics.investment_count, 10);
+    assert!(client.is_authorized(&operator));
+    assert_eq!(client.get_tier_thresholds().silver, 300);
 }

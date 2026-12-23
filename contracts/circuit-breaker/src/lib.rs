@@ -8,7 +8,16 @@
 #![allow(dead_code)]
 #![allow(deprecated, unused_variables, unused_mut, dead_code, clippy::too_many_arguments, clippy::needless_borrows_for_generic_args, clippy::len_zero, clippy::collapsible_if, clippy::unnecessary_cast, clippy::implicit_saturating_sub)]
 
-use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Env, Symbol};
+use soroban_sdk::{contract, contracterror, contractimpl, contracttype, symbol_short, Address, Env};
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum Error {
+    AlreadyInitialized = 1,
+    NotInitialized = 2,
+    CircuitBreakerActive = 3,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 #[contracttype]
@@ -46,24 +55,32 @@ pub enum DataKey {
 #[contract]
 pub struct CircuitBreakerContract;
 
+fn admin(env: &Env) -> Result<Address, Error> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Admin)
+        .ok_or(Error::NotInitialized)
+}
+
 #[contractimpl]
 impl CircuitBreakerContract {
     /// Initialize the contract with an admin
-    pub fn initialize(env: Env, admin: Address) {
+    pub fn initialize(env: Env, admin_addr: Address) -> Result<(), Error> {
         if env.storage().instance().has(&DataKey::Admin) {
-            panic!("Already initialized");
+            return Err(Error::AlreadyInitialized);
         }
-        env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&DataKey::Admin, &admin_addr);
         env.storage().instance().set(&DataKey::Paused, &false);
         env.storage().instance().set(&DataKey::HourlyVolume, &0i128);
         env.storage()
             .instance()
             .set(&DataKey::HourlyVolumeStartTime, &env.ledger().timestamp());
+        Ok(())
     }
 
     /// Set threshold for a metric type (admin-only)
-    pub fn set_threshold(env: Env, metric_type: MetricType, max_value: i128) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+    pub fn set_threshold(env: Env, metric_type: MetricType, max_value: i128) -> Result<(), Error> {
+        let admin = admin(&env)?;
         admin.require_auth();
 
         let threshold = Threshold {
@@ -77,10 +94,11 @@ impl CircuitBreakerContract {
 
         env.events()
             .publish((symbol_short!("set_thr"), metric_type), max_value);
+        Ok(())
     }
 
     /// Record a metric value from platform contracts
-    pub fn record_metric(env: Env, metric_type: MetricType, value: i128) {
+    pub fn record_metric(env: Env, metric_type: MetricType, value: i128) -> Result<(), Error> {
         // Check if circuit breaker is already tripped
         let is_paused: bool = env
             .storage()
@@ -88,7 +106,7 @@ impl CircuitBreakerContract {
             .get(&DataKey::Paused)
             .unwrap_or(false);
         if is_paused {
-            panic!("CircuitBreakerActive");
+            return Err(Error::CircuitBreakerActive);
         }
 
         // Get threshold for this metric type
@@ -130,14 +148,14 @@ impl CircuitBreakerContract {
                             threshold.max_value,
                             new_volume,
                         );
-                        return;
+                        return Ok(());
                     }
                 }
             } else {
                 // For non-accumulative metrics, check directly
                 if value > threshold.max_value {
                     Self::trip_circuit_breaker(env, metric_type, threshold.max_value, value);
-                    return;
+                    return Ok(());
                 }
             }
         }
@@ -145,6 +163,7 @@ impl CircuitBreakerContract {
         // Record the metric
         env.events()
             .publish((symbol_short!("metric"), metric_type), value);
+        Ok(())
     }
 
     /// Internal function to trip the circuit breaker
@@ -158,8 +177,8 @@ impl CircuitBreakerContract {
     }
 
     /// Resume operations after investigation (admin-only)
-    pub fn resume_operations(env: Env) {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+    pub fn resume_operations(env: Env) -> Result<(), Error> {
+        let admin = admin(&env)?;
         admin.require_auth();
 
         env.storage().instance().set(&DataKey::Paused, &false);
@@ -171,6 +190,7 @@ impl CircuitBreakerContract {
             .set(&DataKey::HourlyVolumeStartTime, &env.ledger().timestamp());
 
         env.events().publish((symbol_short!("resumed"),), ());
+        Ok(())
     }
 
     /// Check if circuit breaker is active
@@ -182,15 +202,16 @@ impl CircuitBreakerContract {
     }
 
     /// Validate operation (called by investment/settlement contracts)
-    pub fn validate_operation(env: Env) {
+    pub fn validate_operation(env: Env) -> Result<(), Error> {
         let is_paused: bool = env
             .storage()
             .instance()
             .get(&DataKey::Paused)
             .unwrap_or(false);
         if is_paused {
-            panic!("CircuitBreakerActive");
+            return Err(Error::CircuitBreakerActive);
         }
+        Ok(())
     }
 
     /// Get threshold for a metric type
@@ -208,13 +229,18 @@ mod test {
     use soroban_sdk::testutils::Address as _;
     use soroban_sdk::Env;
 
+    fn setup() -> (Env, CircuitBreakerContractClient<'static>, Address) {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract_id = env.register(CircuitBreakerContract, ());
+        let client = CircuitBreakerContractClient::new(&env, &contract_id);
+        let admin = Address::generate(&env);
+        (env, client, admin)
+    }
+
     #[test]
     fn test_set_threshold() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, CircuitBreakerContract);
-        let client = CircuitBreakerContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
+        let (_env, client, admin) = setup();
         client.initialize(&admin);
 
         client.set_threshold(&MetricType::SingleInvestment, &1000000);
@@ -224,13 +250,8 @@ mod test {
     }
 
     #[test]
-    #[should_panic(expected = "CircuitBreakerActive")]
     fn test_circuit_breaker_trips() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, CircuitBreakerContract);
-        let client = CircuitBreakerContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
+        let (_env, client, admin) = setup();
         client.initialize(&admin);
 
         // Set threshold
@@ -242,17 +263,19 @@ mod test {
         // Circuit breaker should be tripped
         assert!(client.is_paused());
 
-        // This should panic
-        client.validate_operation();
+        assert_eq!(
+            client.try_validate_operation(),
+            Err(Ok(Error::CircuitBreakerActive))
+        );
+        assert_eq!(
+            client.try_record_metric(&MetricType::SingleInvestment, &1),
+            Err(Ok(Error::CircuitBreakerActive))
+        );
     }
 
     #[test]
     fn test_resume_operations() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, CircuitBreakerContract);
-        let client = CircuitBreakerContractClient::new(&env, &contract_id);
-
-        let admin = Address::generate(&env);
+        let (_env, client, admin) = setup();
         client.initialize(&admin);
 
         client.set_threshold(&MetricType::SingleInvestment, &1000000);
@@ -264,4 +287,27 @@ mod test {
         client.resume_operations();
         assert!(!client.is_paused());
     }
+
+    #[test]
+    fn uninitialized_and_double_init_return_typed_errors() {
+        let (_env, client, admin) = setup();
+        assert_eq!(
+            client.try_set_threshold(&MetricType::DefaultRate, &1),
+            Err(Ok(Error::NotInitialized))
+        );
+        client.initialize(&admin);
+        assert_eq!(
+            client.try_initialize(&admin),
+            Err(Ok(Error::AlreadyInitialized))
+        );
+    }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

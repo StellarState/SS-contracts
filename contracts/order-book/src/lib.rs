@@ -28,6 +28,31 @@ pub use types::{BuyOrder, MatchResult, StorageKey};
 #[contract]
 pub struct OrderBook;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Order: kept while the order is active, then until it is read for the last time.
+// - InvoiceOrders: index of order ids per invoice; kept while any order is open.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &StorageKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 #[contractimpl]
 impl OrderBook {
     pub fn initialize(env: Env, admin: Address, token: Address) -> Result<(), Error> {
@@ -39,6 +64,7 @@ impl OrderBook {
         env.storage()
             .instance()
             .set(&StorageKey::NextOrderId, &1u32);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -109,6 +135,9 @@ impl OrderBook {
         env.storage()
             .persistent()
             .set(&StorageKey::InvoiceOrders(invoice_id.clone()), &orders);
+        bump_instance(&env);
+        bump(&env, &StorageKey::Order(order_id));
+        bump(&env, &StorageKey::InvoiceOrders(invoice_id.clone()));
 
         events::buy_order_placed(
             &env,
@@ -145,6 +174,8 @@ impl OrderBook {
         env.storage()
             .persistent()
             .set(&StorageKey::Order(order_id), &order);
+        bump_instance(&env);
+        bump(&env, &StorageKey::Order(order_id));
 
         let token_addr: Address = env
             .storage()
@@ -185,6 +216,8 @@ impl OrderBook {
             .ok_or(Error::NotInitialized)?;
         let client = token::Client::new(&env, &token_addr);
 
+        bump_instance(&env);
+        bump(&env, &StorageKey::InvoiceOrders(invoice_id.clone()));
         let open_orders = Self::get_open_orders(env.clone(), invoice_id.clone())?;
         let mut results = Vec::new(&env);
         let mut remaining_listing = listing_amount;
@@ -226,6 +259,7 @@ impl OrderBook {
             env.storage()
                 .persistent()
                 .set(&StorageKey::Order(order.order_id), &order);
+            bump(&env, &StorageKey::Order(order.order_id));
 
             remaining_listing = remaining_listing.saturating_sub(match_amount);
 
@@ -299,3 +333,12 @@ impl OrderBook {
             .ok_or(Error::OrderNotFound)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

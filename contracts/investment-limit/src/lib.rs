@@ -21,12 +21,39 @@ use soroban_sdk::{
 const DEFAULT_LIMIT_BPS: u32 = 2_000;
 const MAX_BPS: u32 = 10_000;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+/// Storage keys and retention policy.
+///
+/// All keys are `persistent` and are extended to `TTL_EXTEND_TO` whenever a
+/// state-changing call writes or reads them; the instance is extended on
+/// every state-changing entrypoint.
+/// - `Limit`: investor concentration limit; kept while the investor is active.
+/// - `Total`: investor running total; kept while any position is open.
+/// - `Position`: per-invoice position; kept while the invoice is relevant.
 #[derive(Clone)]
 #[contracttype]
 enum DataKey {
     Limit(Address),
     Total(Address),
     Position(Address, BytesN<32>),
+}
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &DataKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -72,9 +99,10 @@ impl InvestmentLimit {
         if limit_bps == 0 || limit_bps > MAX_BPS {
             return Err(Error::InvalidLimit);
         }
-        env.storage()
-            .persistent()
-            .set(&DataKey::Limit(investor), &limit_bps);
+        bump_instance(&env);
+        let key = DataKey::Limit(investor);
+        env.storage().persistent().set(&key, &limit_bps);
+        bump(&env, &key);
         Ok(())
     }
     pub fn get_concentration_limit(env: Env, investor: Address) -> u32 {
@@ -116,6 +144,10 @@ impl InvestmentLimit {
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
+        bump_instance(&env);
+        bump(&env, &DataKey::Limit(investor.clone()));
+        bump(&env, &DataKey::Total(investor.clone()));
+        bump(&env, &DataKey::Position(investor.clone(), invoice.clone()));
         if !Self::check_concentration(env.clone(), investor.clone(), invoice.clone(), amount)? {
             return Err(Error::ConcentrationLimitExceeded);
         }
@@ -125,13 +157,14 @@ impl InvestmentLimit {
         let next_total = total(&env, &investor)
             .checked_add(amount)
             .ok_or(Error::ArithmeticOverflow)?;
-        env.storage().persistent().set(
-            &DataKey::Position(investor.clone(), invoice.clone()),
-            &next_position,
-        );
+        let position_key = DataKey::Position(investor.clone(), invoice.clone());
+        let total_key = DataKey::Total(investor.clone());
         env.storage()
             .persistent()
-            .set(&DataKey::Total(investor.clone()), &next_total);
+            .set(&position_key, &next_position);
+        env.storage().persistent().set(&total_key, &next_total);
+        bump(&env, &position_key);
+        bump(&env, &total_key);
         env.events()
             .publish((symbol_short!("invest"), investor, invoice), amount);
         Ok(())
@@ -161,7 +194,25 @@ impl InvestmentLimit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::testutils::{Address as _, Ledger as _};
+
+    #[test]
+    fn records_survive_past_default_ttl() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let contract = env.register(InvestmentLimit, ());
+        let client = InvestmentLimitClient::new(&env, &contract);
+        let investor = Address::generate(&env);
+        let invoice = BytesN::from_array(&env, &[1; 32]);
+        client.set_concentration_limit(&investor, &10_000);
+        client.invest(&investor, &invoice, &100);
+
+        env.ledger().with_mut(|li| li.sequence_number += 1_000_000);
+        assert_eq!(client.get_concentration_limit(&investor), 10_000);
+        assert_eq!(client.get_position(&investor, &invoice), 100);
+        assert_eq!(client.get_total(&investor), 100);
+    }
+
     #[test]
     fn enforces_default_limit() {
         let env = Env::default();
@@ -177,3 +228,12 @@ mod tests {
         assert_eq!(client.get_concentration(&investor, &invoice_a), 0);
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

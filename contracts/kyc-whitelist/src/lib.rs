@@ -44,6 +44,32 @@ pub const MAX_BATCH_SIZE: u32 = 100;
 #[contract]
 pub struct KycWhitelist;
 
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Whitelisted: per-wallet entry; kept while the wallet is listed or may be
+//   re-added.
+// - Instance: admin and `AllAddresses`, the index that points to the entries.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &StorageKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
+
 #[contractimpl]
 impl KycWhitelist {
     pub fn initialize(env: Env, admin: Address) -> Result<(), Error> {
@@ -55,6 +81,7 @@ impl KycWhitelist {
         env.storage()
             .instance()
             .set(&StorageKey::AllAddresses, &Vec::<Address>::new(&env));
+        bump_instance(&env);
         Ok(())
     }
 
@@ -88,6 +115,7 @@ impl KycWhitelist {
                 .map(|entry| entry.is_active)
                 .unwrap_or(false);
             if already_active {
+                bump(&env, &key);
                 continue;
             }
 
@@ -113,6 +141,7 @@ impl KycWhitelist {
                     is_active: true,
                 },
             );
+            bump(&env, &key);
 
             if is_new_address {
                 all_addresses.push_back(wallet.clone());
@@ -123,6 +152,7 @@ impl KycWhitelist {
         env.storage()
             .instance()
             .set(&StorageKey::AllAddresses, &all_addresses);
+        bump_instance(&env);
 
         if !newly_added.is_empty() {
             events::whitelist_updated(&env, &newly_added, true);
@@ -141,6 +171,7 @@ impl KycWhitelist {
             return Err(Error::BatchTooLarge);
         }
 
+        bump_instance(&env);
         let mut removed: Vec<Address> = Vec::new(&env);
         for i in 0..wallets.len() {
             let wallet = wallets.get(i).unwrap();
@@ -149,6 +180,7 @@ impl KycWhitelist {
                 if entry.is_active {
                     entry.is_active = false;
                     env.storage().persistent().set(&key, &entry);
+                    bump(&env, &key);
                     removed.push_back(wallet);
                 }
             }
@@ -233,3 +265,12 @@ impl KycWhitelist {
         Ok(())
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

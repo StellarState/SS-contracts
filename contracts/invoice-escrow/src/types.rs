@@ -79,6 +79,10 @@ pub enum StorageKey {
     AllocStrat(soroban_sdk::BytesN<32>),
     /// Persistent: funded allocation per (invoice_id, investor).
     FundAlloc(soroban_sdk::BytesN<32>, soroban_sdk::Address),
+    /// Instance: missed-installment penalty accrual policy. Absent = disabled.
+    InstallmentPenaltyPolicy,
+    /// Persistent: penalty accrual checkpoint per (invoice_id, installment index).
+    PenaltyAccrual(soroban_sdk::Symbol, u32),
 }
 
 /// Bounded allocation strategy for invoice funding fills.
@@ -473,6 +477,60 @@ pub enum ParamType {
     MinInvestment = 2,
     DisputeTimeout = 3,
     PenaltyInterestBps = 4,
+}
+
+/// Policy governing missed-installment penalty accrual (#822).
+///
+/// Once an installment milestone's `due_ts` has passed while unsettled, the
+/// escrow accrues `penalty_bps` of the installment amount once per complete
+/// interval of `interval_ledgers` ledgers, up to a total cap of
+/// `max_penalty_bps` of the installment amount.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InstallmentPenaltyPolicy {
+    /// Ledgers per accrual interval (e.g. ~1 day at 5s/ledger = 17_280).
+    pub interval_ledgers: u32,
+    /// Basis points of the installment amount charged per complete interval.
+    pub penalty_bps: u32,
+    /// Cap on total accrued penalty per installment, in basis points of the
+    /// installment amount.
+    pub max_penalty_bps: u32,
+}
+
+/// Accrual checkpoint for one installment of one invoice (#822).
+///
+/// `anchor_ledger` is the ledger at which the installment was first observed
+/// missed; complete intervals are counted from it, so each interval accrues
+/// its penalty exactly once. `last_accrual_ledger` records the ledger of the
+/// most recent accrual checkpoint for auditability.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PenaltyAccrualState {
+    /// Ledger the interval count is anchored to.
+    pub anchor_ledger: u32,
+    /// Number of complete intervals already charged.
+    pub intervals_accrued: u32,
+    /// Total penalty accrued so far for this installment.
+    pub accrued_amount: i128,
+    /// Ledger of the most recent accrual checkpoint.
+    pub last_accrual_ledger: u32,
+}
+
+/// Preview of accrued penalty for one installment through a target ledger.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstallmentPenaltyPreview {
+    /// Position of the installment within the schedule.
+    pub installment_index: u32,
+    /// Complete accrual intervals elapsed at the target ledger.
+    pub intervals_complete: u32,
+    /// Intervals already charged.
+    pub intervals_accrued: u32,
+    /// Penalty accrued so far.
+    pub accrued_amount: i128,
+    /// Penalty that would be accrued if `accrue_installment_penalties` ran
+    /// at `target_ledger`.
+    pub projected_amount: i128,
 }
 
 /// Optional early-settlement discount hook configuration.

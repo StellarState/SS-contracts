@@ -6744,6 +6744,10 @@ pub use types::EscrowStatus;
 pub use types::FundingStatus;
 pub use types::InstallmentMilestone;
 pub use types::InvoiceCategory;
+pub use types::InstallmentPenaltyPolicy;
+pub use types::InstallmentPenaltyPreview;
+pub use types::InvoiceCategory;
+pub use types::PenaltyAccrualState;
 use types::{
     CategoryFeeSchedule, Config, DisputeData, EscrowData, FundingInvoice, InstallmentInput,
     InvestmentRecord, InvoiceData, InvoiceStatus,
@@ -8456,6 +8460,217 @@ impl InvoiceEscrow {
         Ok(None)
     }
 
+    /// Admin-only: configure (#822) or clear (`None`) the missed-installment
+    /// penalty accrual policy. When no policy is set, accrual is disabled.
+    pub fn set_installment_penalty_policy(
+        env: Env,
+        admin: Address,
+        policy: Option<InstallmentPenaltyPolicy>,
+    ) -> Result<(), Error> {
+        admin.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if config.admin != admin {
+            return Err(Error::Unauthorized);
+        }
+        if let Some(p) = policy {
+            if p.interval_ledgers == 0 || p.penalty_bps > MAX_BPS || p.max_penalty_bps > MAX_BPS {
+                return Err(Error::InvalidPenaltyConfig);
+            }
+        }
+        storage::set_installment_penalty_policy(&env, policy);
+        Ok(())
+    }
+
+    /// View: the configured missed-installment penalty accrual policy.
+    pub fn get_installment_penalty_policy(
+        env: Env,
+    ) -> Result<Option<InstallmentPenaltyPolicy>, Error> {
+        storage::get_config(&env).ok_or(Error::NotInit)?;
+        Ok(storage::get_installment_penalty_policy(&env))
+    }
+
+    /// Accrue missed-installment penalties at exact ledger checkpoints (#822).
+    ///
+    /// For every unsettled milestone whose `due_ts` has passed while the
+    /// escrow is `Funded` or `Disputed`, the contract charges
+    /// `penalty_bps` of the installment amount once per complete interval of
+    /// `interval_ledgers` ledgers, capped at `max_penalty_bps` of the
+    /// installment amount. Each installment keeps a checkpoint
+    /// (`PenaltyAccrualState`) recording the anchor ledger, the number of
+    /// intervals already charged and the ledger of the last accrual, so a
+    /// complete missed interval is only ever charged once.
+    ///
+    /// Permissionless: the accrual is deterministic bookkeeping and emits
+    /// `penalty_accrued` per installment that gained penalty. Returns the
+    /// total penalty accrued by this call.
+    pub fn accrue_installment_penalties(env: Env, invoice_id: Symbol) -> Result<i128, Error> {
+        storage::get_config(&env).ok_or(Error::NotInit)?;
+        let Some(policy) = storage::get_installment_penalty_policy(&env) else {
+            return Ok(0);
+        };
+        let data = storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        match data.status {
+            EscrowStatus::Funded | EscrowStatus::Disputed => {}
+            _ => return Ok(0),
+        }
+        let Some(schedule) = storage::get_installment_schedule(&env, &invoice_id) else {
+            return Ok(0);
+        };
+
+        let now_ts = env.ledger().timestamp();
+        let current_ledger = env.ledger().sequence();
+        let mut total_accrued: i128 = 0;
+        let mut prev_cumulative: i128 = 0;
+
+        for milestone in schedule.iter() {
+            let installment_amount = milestone
+                .cumulative_amount
+                .checked_sub(prev_cumulative)
+                .ok_or(Error::Overflow)?;
+            prev_cumulative = milestone.cumulative_amount;
+            if milestone.settled || now_ts <= milestone.due_ts {
+                continue;
+            }
+
+            let mut state = storage::get_penalty_accrual(&env, &invoice_id, milestone.index)
+                .unwrap_or(PenaltyAccrualState {
+                    anchor_ledger: current_ledger,
+                    intervals_accrued: 0,
+                    accrued_amount: 0,
+                    last_accrual_ledger: current_ledger,
+                });
+
+            let complete =
+                current_ledger.saturating_sub(state.anchor_ledger) / policy.interval_ledgers;
+            let pending = complete.saturating_sub(state.intervals_accrued);
+
+            let mut amount: i128 = 0;
+            if pending > 0 {
+                let per_interval = installment_amount
+                    .checked_mul(i128::from(policy.penalty_bps))
+                    .ok_or(Error::Overflow)?
+                    / i128::from(MAX_BPS);
+                amount = per_interval
+                    .checked_mul(i128::from(pending))
+                    .ok_or(Error::Overflow)?;
+                // Cap policy: total accrued penalty per installment may not
+                // exceed `max_penalty_bps` of the installment amount.
+                let max_total = installment_amount
+                    .checked_mul(i128::from(policy.max_penalty_bps))
+                    .ok_or(Error::Overflow)?
+                    / i128::from(MAX_BPS);
+                let room = max_total.saturating_sub(state.accrued_amount);
+                if amount > room {
+                    amount = room.max(0);
+                }
+                total_accrued = total_accrued.checked_add(amount).ok_or(Error::Overflow)?;
+                state.accrued_amount = state
+                    .accrued_amount
+                    .checked_add(amount)
+                    .ok_or(Error::Overflow)?;
+            }
+
+            if amount > 0 {
+                events::penalty_accrued(
+                    &env,
+                    invoice_id.clone(),
+                    milestone.index,
+                    state.intervals_accrued,
+                    complete,
+                    amount,
+                    current_ledger,
+                );
+            }
+            state.intervals_accrued = complete;
+            state.last_accrual_ledger = current_ledger;
+            storage::set_penalty_accrual(&env, &invoice_id, milestone.index, &state);
+        }
+
+        Ok(total_accrued)
+    }
+
+    /// View: preview the accrued penalty for one installment through a target
+    /// ledger (#822). Read-only; does not write checkpoints.
+    pub fn preview_installment_penalty(
+        env: Env,
+        invoice_id: Symbol,
+        installment_index: u32,
+        target_ledger: u32,
+    ) -> Result<InstallmentPenaltyPreview, Error> {
+        storage::get_config(&env).ok_or(Error::NotInit)?;
+        let policy =
+            storage::get_installment_penalty_policy(&env).ok_or(Error::InvalidPenaltyConfig)?;
+        storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        let schedule =
+            storage::get_installment_schedule(&env, &invoice_id).unwrap_or_else(|| Vec::new(&env));
+        let milestone = schedule
+            .get(installment_index)
+            .ok_or(Error::InstallmentNotFound)?;
+
+        let mut prev_cumulative: i128 = 0;
+        for i in 0..installment_index {
+            if let Some(m) = schedule.get(i) {
+                prev_cumulative = m.cumulative_amount;
+            }
+        }
+        let installment_amount = milestone
+            .cumulative_amount
+            .checked_sub(prev_cumulative)
+            .ok_or(Error::Overflow)?;
+
+        let current_ledger = env.ledger().sequence();
+        let state = storage::get_penalty_accrual(&env, &invoice_id, installment_index);
+        let (anchor, intervals_accrued, accrued_amount) = match &state {
+            Some(s) => (s.anchor_ledger, s.intervals_accrued, s.accrued_amount),
+            // Without a checkpoint the anchor is the current ledger, matching
+            // what `accrue_installment_penalties` would record on first sight.
+            None => (current_ledger, 0, 0),
+        };
+        let intervals_complete = target_ledger
+            .saturating_sub(anchor)
+            .checked_div(policy.interval_ledgers)
+            .ok_or(Error::Overflow)?;
+        let pending = intervals_complete.saturating_sub(intervals_accrued);
+
+        let per_interval = installment_amount
+            .checked_mul(i128::from(policy.penalty_bps))
+            .ok_or(Error::Overflow)?
+            / i128::from(MAX_BPS);
+        let max_total = installment_amount
+            .checked_mul(i128::from(policy.max_penalty_bps))
+            .ok_or(Error::Overflow)?
+            / i128::from(MAX_BPS);
+        let mut projected = per_interval
+            .checked_mul(i128::from(pending))
+            .ok_or(Error::Overflow)?;
+        let room = max_total.saturating_sub(accrued_amount);
+        if projected > room {
+            projected = room.max(0);
+        }
+
+        Ok(InstallmentPenaltyPreview {
+            installment_index,
+            intervals_complete,
+            intervals_accrued,
+            accrued_amount,
+            projected_amount: accrued_amount.saturating_add(projected),
+        })
+    }
+
+    /// View: the stored penalty accrual checkpoint for one installment.
+    pub fn get_penalty_accrual(
+        env: Env,
+        invoice_id: Symbol,
+        installment_index: u32,
+    ) -> Result<Option<PenaltyAccrualState>, Error> {
+        storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        Ok(storage::get_penalty_accrual(
+            &env,
+            &invoice_id,
+            installment_index,
+        ))
+    }
+
     /// Admin-only: configure the emergency multi-sig admin set and threshold.
     pub fn set_emergency_config(
         env: Env,
@@ -10150,3 +10365,12 @@ mod allocation_test {
         assert_eq!(pr_filled.get(1).unwrap().allocated, 500i128);
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

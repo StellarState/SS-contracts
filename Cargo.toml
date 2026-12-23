@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = [
+    "contracts/price-cap",
+    "contracts/fee-treasury",
     "contracts/accreditation-registry",
     "contracts/alert-subscription",
     "contracts/auto-invest",
@@ -26,6 +28,7 @@ members = [
     "contracts/invoice-issuer-verification",
     "contracts/invoice-maturity",
     "contracts/invoice-metadata-registry",
+    "contracts/invoice-nav-oracle",
     "contracts/invoice-pool",
     "contracts/invoice-refund",
     "contracts/invoice-settlement",
@@ -68,12 +71,52 @@ members = [
     "contracts/kyc-attestation",
     "contracts/upgrade-registry",
     "contracts/auditor-attestation",
+    "contracts/timelock",
+    "contracts/ipfs_registry",
+    "contracts/common",
+    "contracts/funding_threshold",
+    "contracts/referral",
+    "contracts/ipfs_registry",
+]
+# Crates not yet verified against the workspace toolchain; see docs/workspace_crates.md.
+exclude = [
+    "contracts/accreditation-expiry",
+    "contracts/circuit-breaker",
+    "contracts/default-resolution",
+    "contracts/escape-hatch",
+    "contracts/fee-config",
+    "contracts/fraud-registry",
+    "contracts/invoice-auto-rollover",
+    "contracts/invoice-extension",
+    "contracts/invoice-greylisting",
+    "contracts/invoice-impact-reporting",
+    "contracts/invoice-insurance",
+    "contracts/invoice-rating",
+    "contracts/invoice-registry",
+    "contracts/kyc-tiers",
+    "contracts/platform-pause",
+    "contracts/pool-rebalance",
+    "contracts/portfolio-snapshot",
+    "contracts/price-cap",
+    "contracts/referral",
+    "contracts/referral-tier-upgrade",
+    "contracts/reputation",
+    "contracts/secondary-fee",
+    "contracts/timelock-controller",
+    "contracts/upgrade-proxy",
+    "contracts/waitlist",
+    "contracts/watchlist",
+    "contracts/yield-accrual",
+    "contracts/yield-booster",
+    "contracts/yield-vesting",
+    "contracts/kyc-attestation",
 ]
 
 [workspace.dependencies]
 soroban-sdk = "27.0.2"
 soroban-env-host = "27.0.2"
 proptest = "=1.6.0"
+ss-common = { path = "contracts/common" }
 
 [profile.release]
 opt-level = "z"

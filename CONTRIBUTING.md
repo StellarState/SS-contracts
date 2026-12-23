@@ -115,3 +115,18 @@ cargo audit
 ```
 
 If an advisory affects a dependency you intentionally keep, document the justification in `audit.toml` at the repo root.
+
+---
+
+## Storage
+
+See [docs/storage_guide.md](docs/storage_guide.md) for storage tiers and TTL policy and [docs/storage_reference.md](docs/storage_reference.md) for every key. After adding or changing a `StorageKey`/`DataKey` variant, run `python3 scripts/gen_storage_reference.py`.
+
+
+## GitHub Actions
+
+Pin every third-party action to a full commit SHA and keep a version comment next to the pin. Workflows must declare least-privilege `permissions`. Dependabot opens weekly updates for actions and Cargo.
+
+## Client bindings
+
+Deployable contracts are listed in `bindings/manifest.txt`. See [docs/client-bindings.md](docs/client-bindings.md) for how to add a contract and regenerate its clients.
