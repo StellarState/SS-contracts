@@ -49,7 +49,78 @@ pub enum StorageKey {
     BuyLimit(soroban_sdk::BytesN<32>),
     /// Persistent: a wallet's current buy-limit window by (invoice_id, wallet).
     BuyWindow(soroban_sdk::BytesN<32>, soroban_sdk::Address),
-    Manifest(soroban_sdk::BytesN<32>),
+    /// Persistent: one append-only payment receipt by invoice and sequence.
+    PaymentReceipt(soroban_sdk::Symbol, u32),
+    /// Persistent: count of payment receipts retained for an invoice.
+    PaymentReceiptCount(soroban_sdk::Symbol),
+    /// Instance: FX oracle contract used to normalise foreign-currency investments.
+    FxOracle,
+    /// Instance: payment token for a supported investment currency.
+    Currency(soroban_sdk::Symbol),
+    /// Instance: maximum accepted age for an FX quote in seconds.
+    CurrencyMaxAge(soroban_sdk::Symbol),
+    /// Instance: settlement-proposal expiry in ledgers.
+    SettleTtl,
+    /// Persistent: settlement-proposal expiry ledger by invoice id.
+    SettleExp(soroban_sdk::BytesN<32>),
+    /// Persistent: multi-currency investment records by (invoice_id, investor).
+    InvestRecords(soroban_sdk::BytesN<32>, soroban_sdk::Address),
+    InvoiceCap(soroban_sdk::BytesN<32>),
+    Investors(soroban_sdk::BytesN<32>),
+    InvestmentStarted(soroban_sdk::BytesN<32>),
+    Custody(soroban_sdk::BytesN<32>, soroban_sdk::Address),
+    Repayment(soroban_sdk::BytesN<32>),
+    Collateral(soroban_sdk::Address),
+    Outstanding(soroban_sdk::BytesN<32>),
+    EscrowOutstanding(soroban_sdk::Symbol),
+    CollateralReserve(soroban_sdk::Address),
+    RepaymentReserve(soroban_sdk::Address),
+    /// Persistent: allocation strategy per invoice_id.
+    AllocStrat(soroban_sdk::BytesN<32>),
+    /// Persistent: funded allocation per (invoice_id, investor).
+    FundAlloc(soroban_sdk::BytesN<32>, soroban_sdk::Address),
+    /// Instance: missed-installment penalty accrual policy. Absent = disabled.
+    InstallmentPenaltyPolicy,
+    /// Persistent: penalty accrual checkpoint per (invoice_id, installment index).
+    PenaltyAccrual(soroban_sdk::Symbol, u32),
+}
+
+/// Bounded allocation strategy for invoice funding fills.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum AllocationStrategy {
+    Fifo = 0,
+    ProRata = 1,
+}
+
+/// Allocation preview / outcome for a single investor fill request.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AllocationPreview {
+    pub investor: soroban_sdk::Address,
+    pub requested: i128,
+    pub allocated: i128,
+    pub remaining_capacity: i128,
+}
+
+/// One multi-currency investment, normalised to the base currency at the FX
+/// oracle rate in effect when it was made.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvestmentRecord {
+    /// Currency the investor paid in (e.g. USDC, EURC, NGNC).
+    pub currency: soroban_sdk::Symbol,
+    /// Amount paid, in the investment currency.
+    pub amount: i128,
+    /// Oracle rate applied (base units per currency unit, scaled by `decimals`).
+    pub rate: i128,
+    /// Decimal precision of `rate`.
+    pub decimals: u32,
+    /// Amount credited to the investor position, in base currency.
+    pub base_amount: i128,
+    /// Ledger timestamp of the investment.
+    pub timestamp: u64,
 }
 
 /// Registered invoice metadata and funding parameters stored in persistent storage.
@@ -175,38 +246,6 @@ pub struct DisputeData {
     pub raised_at: u64,
     /// Whether `resolve_dispute` has already run for this dispute.
     pub resolved: bool,
-    pub stage: DisputeStage,
-    pub proposed_favour: Option<soroban_sdk::Symbol>,
-    pub appeal_deadline: u64,
-    pub appellant: Option<soroban_sdk::Address>,
-    pub appeal_deposit: i128,
-}
-
-#[contracttype]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u32)]
-pub enum DisputeStage {
-    Raised = 0,
-    Proposed = 1,
-    Appealed = 2,
-    Finalized = 3,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DocumentManifest {
-    pub issuer: soroban_sdk::Address,
-    pub manifest_hash: soroban_sdk::BytesN<32>,
-    pub documents: soroban_sdk::Vec<soroban_sdk::BytesN<32>>,
-    pub version: u32,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ManifestStatus {
-    pub manifest_hash: soroban_sdk::BytesN<32>,
-    pub document_count: u32,
-    pub version: u32,
 }
 
 /// Per-invoice escrow data stored in persistent storage.
@@ -285,6 +324,7 @@ pub struct SettlementProposal {
 pub enum InvoiceStatus {
     Open = 0,
     Funded = 1,
+    Settled = 2,
 }
 
 /// Funding invoice for secondary market position management (BytesN<32> invoices).
@@ -331,6 +371,27 @@ pub struct FundingStatus {
     /// Percentage of the funding target filled, in basis points
     /// (10_000 = 100%). Capped at 10_000 when the target is exceeded.
     pub percent_filled_bps: u32,
+}
+
+/// One payment applied to an escrow invoice.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaymentReceipt {
+    pub invoice_id: soroban_sdk::Symbol,
+    pub payer: soroban_sdk::Address,
+    pub amount: i128,
+    pub ledger_timestamp: u64,
+    pub sequence: u32,
+}
+
+/// Bounded page of append-only payment receipts.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaymentReceiptPage {
+    pub receipts: soroban_sdk::Vec<PaymentReceipt>,
+    /// Cursor to pass to the next query; equals the last returned sequence.
+    pub next_cursor: u32,
+    pub total_count: u32,
 }
 /// Multi-signature configuration for emergency releases.
 #[contracttype]
@@ -416,6 +477,60 @@ pub enum ParamType {
     MinInvestment = 2,
     DisputeTimeout = 3,
     PenaltyInterestBps = 4,
+}
+
+/// Policy governing missed-installment penalty accrual (#822).
+///
+/// Once an installment milestone's `due_ts` has passed while unsettled, the
+/// escrow accrues `penalty_bps` of the installment amount once per complete
+/// interval of `interval_ledgers` ledgers, up to a total cap of
+/// `max_penalty_bps` of the installment amount.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InstallmentPenaltyPolicy {
+    /// Ledgers per accrual interval (e.g. ~1 day at 5s/ledger = 17_280).
+    pub interval_ledgers: u32,
+    /// Basis points of the installment amount charged per complete interval.
+    pub penalty_bps: u32,
+    /// Cap on total accrued penalty per installment, in basis points of the
+    /// installment amount.
+    pub max_penalty_bps: u32,
+}
+
+/// Accrual checkpoint for one installment of one invoice (#822).
+///
+/// `anchor_ledger` is the ledger at which the installment was first observed
+/// missed; complete intervals are counted from it, so each interval accrues
+/// its penalty exactly once. `last_accrual_ledger` records the ledger of the
+/// most recent accrual checkpoint for auditability.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PenaltyAccrualState {
+    /// Ledger the interval count is anchored to.
+    pub anchor_ledger: u32,
+    /// Number of complete intervals already charged.
+    pub intervals_accrued: u32,
+    /// Total penalty accrued so far for this installment.
+    pub accrued_amount: i128,
+    /// Ledger of the most recent accrual checkpoint.
+    pub last_accrual_ledger: u32,
+}
+
+/// Preview of accrued penalty for one installment through a target ledger.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstallmentPenaltyPreview {
+    /// Position of the installment within the schedule.
+    pub installment_index: u32,
+    /// Complete accrual intervals elapsed at the target ledger.
+    pub intervals_complete: u32,
+    /// Intervals already charged.
+    pub intervals_accrued: u32,
+    /// Penalty accrued so far.
+    pub accrued_amount: i128,
+    /// Penalty that would be accrued if `accrue_installment_penalties` ran
+    /// at `target_ledger`.
+    pub projected_amount: i128,
 }
 
 /// Optional early-settlement discount hook configuration.

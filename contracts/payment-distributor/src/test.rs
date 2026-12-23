@@ -1,3 +1,4 @@
+#![cfg(test)]
 #![allow(deprecated, unused_variables, dead_code, unused_mut, clippy::all)]
 
 use super::*;
@@ -9,11 +10,27 @@ use proptest::prelude::*;
 use soroban_sdk::token::{Client as TokenClient, StellarAssetClient as AssetClient};
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
-    Address, BytesN, Env, String as SorobanString, Symbol,
+    Address, BytesN, Env, String as SorobanString, Symbol, TryFromVal,
 };
 
 fn test_commitment(env: &Env) -> BytesN<32> {
     BytesN::from_array(env, &[0; 32])
+}
+
+fn sdk_i128_vec(env: &Env, values: &[i128]) -> soroban_sdk::Vec<i128> {
+    let mut result = soroban_sdk::Vec::new(env);
+    for value in values {
+        result.push_back(*value);
+    }
+    result
+}
+
+fn sdk_u32_vec(env: &Env, values: &[u32]) -> soroban_sdk::Vec<u32> {
+    let mut result = soroban_sdk::Vec::new(env);
+    for value in values {
+        result.push_back(*value);
+    }
+    result
 }
 
 struct TestContext<'a> {
@@ -101,7 +118,23 @@ fn create_and_fund(ctx: &TestContext<'_>, amount: i128, due_date: u64) {
         &None,
         &None,
     );
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &amount);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &amount);
+}
+
+fn has_event(env: &Env, name: &str) -> bool {
+    env.events().all().events().iter().any(|event| {
+        let soroban_sdk::xdr::ContractEventBody::V0(body) = &event.body;
+        let topics = soroban_sdk::Vec::<soroban_sdk::Val>::try_from_val(
+            env,
+            &soroban_sdk::xdr::ScVal::Vec(Some(body.topics.clone().into())),
+        )
+        .unwrap();
+        topics
+            .get(0)
+            .and_then(|topic| Symbol::try_from_val(env, &topic).ok())
+            .is_some_and(|topic| topic == Symbol::new(env, name))
+    })
 }
 
 #[test]
@@ -126,10 +159,15 @@ proptest! {
         weights in prop::collection::vec(1i128..1_000_001, 1..20),
         refund in 1i128..1_000_000_001,
     ) {
+        let env = Env::default();
+        let mut sdk_weights = soroban_sdk::Vec::new(&env);
+        for weight in &weights {
+            sdk_weights.push_back(*weight);
+        }
         // Independent rational reference: floor every share except the final
         // recipient, who receives the exact remainder.
         let total: i128 = weights.iter().sum();
-        let actual = pro_rata_shares(refund, &weights).unwrap();
+        let actual = pro_rata_shares(&env, refund, &sdk_weights).unwrap();
         let mut expected = alloc::vec::Vec::new();
         let mut allocated = 0i128;
         for (index, weight) in weights.iter().enumerate() {
@@ -141,9 +179,9 @@ proptest! {
             expected.push(share);
             allocated += share;
         }
-        prop_assert_eq!(&actual, &expected);
+        prop_assert_eq!(actual.iter().collect::<alloc::vec::Vec<_>>(), expected);
         prop_assert_eq!(actual.iter().sum::<i128>(), refund);
-        prop_assert!(actual.iter().all(|share| *share >= 0));
+        prop_assert!(actual.iter().all(|share| share >= 0));
     }
 
     #[test]
@@ -152,13 +190,19 @@ proptest! {
         fee_weights in prop::collection::vec(1u32..10_001, 1..20),
         referral_choice in 0u32..=10_000,
     ) {
+        let env = Env::default();
         let total_weight: u64 = fee_weights.iter().map(|weight| *weight as u64).sum();
         let shares: alloc::vec::Vec<u32> = fee_weights.iter()
             .map(|weight| (*weight as u64 * 10_000 / total_weight) as u32)
             .collect();
+        let mut sdk_shares = soroban_sdk::Vec::new(&env);
+        for share in &shares {
+            sdk_shares.push_back(*share);
+        }
         let max_referral = 10_000 - shares.iter().sum::<u32>();
         let referral_bps = referral_choice % (max_referral + 1);
-        let (actual_referral, actual) = fee_split_amounts(amount, &shares, referral_bps).unwrap();
+        let (actual_referral, actual) =
+            fee_split_amounts(&env, amount, &sdk_shares, referral_bps).unwrap();
         let expected_referral = amount * referral_bps as i128 / 10_000;
         let mut expected = alloc::vec::Vec::new();
         let mut allocated = expected_referral;
@@ -169,13 +213,13 @@ proptest! {
         }
         expected[0] = amount - allocated;
         prop_assert_eq!(actual_referral, expected_referral);
-        prop_assert_eq!(&actual, &expected);
+        prop_assert_eq!(actual.iter().collect::<alloc::vec::Vec<_>>(), expected);
         prop_assert_eq!(actual.iter().sum::<i128>() + actual_referral, amount);
-        prop_assert!(actual.iter().all(|share| *share >= 0));
+        prop_assert!(actual.iter().all(|share| share >= 0));
     }
 
     /// Issue #484: Proptest fuzzing for fee calculation monotonicity.
-    /// 
+    ///
     /// Monotonicity property: for any fixed payment amount, if fee_bps increases,
     /// the calculated platform fee must also increase (or remain equal for edge cases).
     /// This ensures fee calculations behave predictably across all basis point permutations.
@@ -187,28 +231,28 @@ proptest! {
     ) {
         let already_distributed = 0i128;
         let investor_amount = payment_amount / 2; // arbitrary fixed investor share
-        
+
         let result_1 = compute_split(
             payment_amount,
             already_distributed,
             investor_amount,
             fee_bps_1,
         );
-        
+
         let result_2 = compute_split(
             payment_amount,
             already_distributed,
             investor_amount,
             fee_bps_2,
         );
-        
+
         // Both computations should succeed for valid inputs
         prop_assert!(result_1.is_ok(), "compute_split failed for fee_bps_1={}", fee_bps_1);
         prop_assert!(result_2.is_ok(), "compute_split failed for fee_bps_2={}", fee_bps_2);
-        
+
         let preview_1 = result_1.unwrap();
         let preview_2 = result_2.unwrap();
-        
+
         // Monotonicity: if fee_bps_2 >= fee_bps_1, then platform_fee_2 >= platform_fee_1
         if fee_bps_2 >= fee_bps_1 {
             prop_assert!(
@@ -217,7 +261,7 @@ proptest! {
                 fee_bps_1, preview_1.platform_fee, fee_bps_2, preview_2.platform_fee
             );
         }
-        
+
         // Symmetric check
         if fee_bps_1 >= fee_bps_2 {
             prop_assert!(
@@ -226,7 +270,7 @@ proptest! {
                 fee_bps_2, preview_2.platform_fee, fee_bps_1, preview_1.platform_fee
             );
         }
-        
+
         // Equality case: same fee_bps should produce same platform fee
         if fee_bps_1 == fee_bps_2 {
             prop_assert_eq!(
@@ -235,7 +279,7 @@ proptest! {
                 "Equal fee_bps should produce equal platform fees"
             );
         }
-        
+
         // Boundary verification: 0 bps should always yield 0 fee
         if fee_bps_1 == 0 {
             prop_assert_eq!(preview_1.platform_fee, 0, "Zero fee_bps should yield zero fee");
@@ -243,7 +287,7 @@ proptest! {
         if fee_bps_2 == 0 {
             prop_assert_eq!(preview_2.platform_fee, 0, "Zero fee_bps should yield zero fee");
         }
-        
+
         // Upper bound check: fee should never exceed payment amount
         prop_assert!(
             preview_1.platform_fee <= payment_amount,
@@ -258,9 +302,9 @@ proptest! {
             payment_amount
         );
     }
-    
+
     /// Issue #484: Additional monotonicity test with incremental fee basis point steps.
-    /// 
+    ///
     /// Tests that for any payment, fees increase monotonically as basis points
     /// increase in small increments (1 bps steps).
     #[test]
@@ -270,9 +314,9 @@ proptest! {
     ) {
         let already_distributed = 0i128;
         let investor_amount = payment_amount / 3;
-        
+
         let end_bps = (start_bps + 100).min(10_000);
-        
+
         let mut prev_fee = None;
         for fee_bps in start_bps..=end_bps {
             let result = compute_split(
@@ -281,10 +325,10 @@ proptest! {
                 investor_amount,
                 fee_bps,
             );
-            
+
             prop_assert!(result.is_ok(), "compute_split failed for fee_bps={}", fee_bps);
             let preview = result.unwrap();
-            
+
             if let Some(prev) = prev_fee {
                 prop_assert!(
                     preview.platform_fee >= prev,
@@ -292,13 +336,13 @@ proptest! {
                     fee_bps, preview.platform_fee, prev
                 );
             }
-            
+
             prev_fee = Some(preview.platform_fee);
         }
     }
-    
+
     /// Issue #484: Monotonicity with partial distributions.
-    /// 
+    ///
     /// Verifies that monotonicity holds even when some payment has already
     /// been distributed (common in incremental payment scenarios).
     #[test]
@@ -310,23 +354,23 @@ proptest! {
     ) {
         let already_distributed = total_payment * already_distributed_fraction as i128 / 100;
         let remaining = total_payment - already_distributed;
-        
+
         if remaining <= 0 {
             return Ok(());
         }
-        
+
         let investor_amount = remaining / 4;
-        
+
         let result_1 = compute_split(total_payment, already_distributed, investor_amount, fee_bps_1);
         let result_2 = compute_split(total_payment, already_distributed, investor_amount, fee_bps_2);
-        
+
         if result_1.is_err() || result_2.is_err() {
             return Ok(());
         }
-        
+
         let preview_1 = result_1.unwrap();
         let preview_2 = result_2.unwrap();
-        
+
         if fee_bps_2 > fee_bps_1 {
             prop_assert!(
                 preview_2.platform_fee >= preview_1.platform_fee,
@@ -427,12 +471,12 @@ fn test_refund_distribution_can_only_happen_once() {
 
     let ctx = setup(&env, 300, true);
     env.ledger().set_timestamp(1_000);
-    create_and_fund(&ctx, 1_000, 2_000);
+    create_and_fund(&ctx, 1_000, 50_000);
 
     ctx.payment_asset.mint(&ctx.payer, &400);
     ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &400);
 
-    env.ledger().set_timestamp(2_001);
+    env.ledger().set_timestamp(50_001);
     ctx.escrow.refund_escrow(&ctx.invoice_id);
 
     assert_eq!(ctx.payment_token.balance(&ctx.seller), 400);
@@ -2207,12 +2251,12 @@ fn test_distribution_state_persists_after_refund() {
 
     let ctx = setup(&env, 300, true);
     env.ledger().set_timestamp(1_000);
-    create_and_fund(&ctx, 1_000, 2_000);
+    create_and_fund(&ctx, 1_000, 50_000);
 
     ctx.payment_asset.mint(&ctx.payer, &400);
     ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &400);
 
-    env.ledger().set_timestamp(2_001);
+    env.ledger().set_timestamp(50_001);
     ctx.escrow.refund_escrow(&ctx.invoice_id);
 
     // Verify refund flag persisted
@@ -2881,6 +2925,7 @@ fn test_admin_setter_fee_recipient_authorized_update_persists() {
     let ctx = setup(&env, 500, false);
     let new_recipient = Address::generate(&env);
 
+    let _ = env.events().all();
     ctx.distributor
         .set_fee_recipient(&ctx.admin, &new_recipient);
 
@@ -2992,6 +3037,7 @@ fn test_admin_setter_escrow_contract_authorized_update_persists() {
     let ctx = setup(&env, 500, false);
     let new_escrow = Address::generate(&env);
 
+    let _ = env.events().all();
     ctx.distributor.set_escrow_contract(&ctx.admin, &new_escrow);
 
     let persisted = ctx.distributor.get_escrow_contract();
@@ -3014,7 +3060,7 @@ fn test_admin_setter_escrow_contract_non_admin_rejected() {
 
     // Verify persisted value unchanged
     let persisted = ctx.distributor.get_escrow_contract();
-    assert_eq!(persisted, None);
+    assert_eq!(persisted, Some(ctx.escrow_id));
 }
 
 #[test]
@@ -3328,20 +3374,10 @@ fn test_admin_setter_fee_recipient_event_after_first_update() {
     let ctx = setup(&env, 500, false);
     let new_recipient = Address::generate(&env);
 
-    // Count events before update
-    let events_before = env.events().all().events().len();
-
     ctx.distributor
         .set_fee_recipient(&ctx.admin, &new_recipient);
 
-    // Count events after update
-    let events_after = env.events().all().events().len();
-
-    // At least one new event should be emitted
-    assert!(
-        events_after > events_before,
-        "fee_recipient_updated event not emitted"
-    );
+    assert!(has_event(&env, "fee_recipient_updated"));
 }
 
 #[test]
@@ -3352,16 +3388,9 @@ fn test_admin_setter_escrow_contract_event_after_first_update() {
     let ctx = setup(&env, 500, false);
     let new_escrow = Address::generate(&env);
 
-    let events_before = env.events().all().events().len();
-
     ctx.distributor.set_escrow_contract(&ctx.admin, &new_escrow);
 
-    let events_after = env.events().all().events().len();
-
-    assert!(
-        events_after > events_before,
-        "escrow_contract_updated event not emitted"
-    );
+    assert!(has_event(&env, "escrow_contract_updated"));
 }
 
 #[test]
@@ -3371,16 +3400,10 @@ fn test_admin_setter_investor_bonus_bps_event_after_first_update() {
 
     let ctx = setup(&env, 500, false);
 
-    let events_before = env.events().all().events().len();
-
+    let _ = env.events().all();
     ctx.distributor.set_investor_bonus_bps(&ctx.admin, &1_250);
 
-    let events_after = env.events().all().events().len();
-
-    assert!(
-        events_after > events_before,
-        "investor_bonus_rate_updated event not emitted"
-    );
+    assert!(has_event(&env, "investor_bonus_rate_updated"));
 }
 
 #[test]
@@ -3392,15 +3415,13 @@ fn test_admin_setter_fee_recipient_event_emitted_on_every_update() {
     let recipient_1 = Address::generate(&env);
     let recipient_2 = Address::generate(&env);
 
-    let events_at_start = env.events().all().events().len();
-
+    let _ = env.events().all();
     ctx.distributor.set_fee_recipient(&ctx.admin, &recipient_1);
-    let events_after_first = env.events().all().events().len();
-    assert!(events_after_first > events_at_start);
+    assert!(has_event(&env, "fee_recipient_updated"));
 
+    let _ = env.events().all();
     ctx.distributor.set_fee_recipient(&ctx.admin, &recipient_2);
-    let events_after_second = env.events().all().events().len();
-    assert!(events_after_second > events_after_first);
+    assert!(has_event(&env, "fee_recipient_updated"));
 }
 
 #[test]
@@ -3412,15 +3433,13 @@ fn test_admin_setter_escrow_contract_event_emitted_on_every_update() {
     let escrow_1 = Address::generate(&env);
     let escrow_2 = Address::generate(&env);
 
-    let events_at_start = env.events().all().events().len();
-
+    let _ = env.events().all();
     ctx.distributor.set_escrow_contract(&ctx.admin, &escrow_1);
-    let events_after_first = env.events().all().events().len();
-    assert!(events_after_first > events_at_start);
+    assert!(has_event(&env, "escrow_contract_updated"));
 
+    let _ = env.events().all();
     ctx.distributor.set_escrow_contract(&ctx.admin, &escrow_2);
-    let events_after_second = env.events().all().events().len();
-    assert!(events_after_second > events_after_first);
+    assert!(has_event(&env, "escrow_contract_updated"));
 }
 
 #[test]
@@ -3430,15 +3449,13 @@ fn test_admin_setter_investor_bonus_bps_event_emitted_on_every_update() {
 
     let ctx = setup(&env, 500, false);
 
-    let events_at_start = env.events().all().events().len();
-
+    let _ = env.events().all();
     ctx.distributor.set_investor_bonus_bps(&ctx.admin, &500);
-    let events_after_first = env.events().all().events().len();
-    assert!(events_after_first > events_at_start);
+    assert!(has_event(&env, "investor_bonus_rate_updated"));
 
+    let _ = env.events().all();
     ctx.distributor.set_investor_bonus_bps(&ctx.admin, &1_500);
-    let events_after_second = env.events().all().events().len();
-    assert!(events_after_second > events_after_first);
+    assert!(has_event(&env, "investor_bonus_rate_updated"));
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -4283,7 +4300,7 @@ fn test_duplicate_prevention_identical_duplicate_immediate_retry() {
 
     let ctx = setup(&env, 500, true);
     create_and_fund(&ctx, 1_000, 50_000);
-    ctx.payment_asset.mint(&ctx.payer, &1_000);
+    ctx.payment_asset.mint(&ctx.distributor_id, &2_000);
 
     // First call via direct distribute_payment
     ctx.distributor.distribute_payment(
@@ -4305,9 +4322,8 @@ fn test_duplicate_prevention_identical_duplicate_immediate_retry() {
         .get_distribution_state(&ctx.escrow_id, &ctx.invoice_id);
     assert_eq!(state_after_first.paid_distributed, 500);
 
-    // Second call with identical parameters (invoice still has funds available)
-    // This demonstrates the contract allows accumulation but tracks it
-    ctx.distributor.distribute_payment(
+    // Retrying the same cumulative amount must not distribute it twice.
+    let duplicate = ctx.distributor.try_distribute_payment(
         &ctx.escrow_id,
         &ctx.invoice_id,
         &soroban_sdk::vec![
@@ -4320,11 +4336,12 @@ fn test_duplicate_prevention_identical_duplicate_immediate_retry() {
         &soroban_sdk::vec![&env, 500i128, 100i128, 0i128, 500i128],
         &2u32,
     );
+    assert_eq!(duplicate, Err(Ok(Error::NothingToDistribute)));
 
     let state_after_duplicate = ctx
         .distributor
         .get_distribution_state(&ctx.escrow_id, &ctx.invoice_id);
-    assert_eq!(state_after_duplicate.paid_distributed, 1_000);
+    assert_eq!(state_after_duplicate.paid_distributed, 500);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -4415,7 +4432,10 @@ fn test_duplicate_prevention_conflicting_duplicate_zero_amount() {
     let seller_balance_first = ctx.payment_token.balance(&ctx.seller);
 
     // Attempt conflicting duplicate: same escrow/invoice but zero amount
-    ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &0);
+    let result = ctx
+        .escrow
+        .try_record_payment(&ctx.invoice_id, &ctx.payer, &0);
+    assert!(result.is_err());
     let state_after_conflict = ctx
         .distributor
         .get_distribution_state(&ctx.escrow_id, &ctx.invoice_id);
@@ -4438,21 +4458,28 @@ fn test_duplicate_prevention_different_invoice_same_escrow_allowed() {
     env.mock_all_auths();
 
     let ctx = setup(&env, 500, true);
-    create_and_fund(&ctx, 1_000, 50_000);
-    ctx.payment_asset.mint(&ctx.payer, &1_000);
-
     let invoice_id_1 = ctx.invoice_id.clone();
     let invoice_id_2 = Symbol::new(&env, "INV_DIST_2");
+    ctx.payment_asset.mint(&ctx.distributor_id, &1_000);
+    let addresses = soroban_sdk::vec![
+        &env,
+        ctx.payment_token.address.clone(),
+        ctx.seller.clone(),
+        ctx.buyer.clone(),
+        ctx.admin.clone(),
+    ];
+    let amounts = soroban_sdk::vec![&env, 500i128, 0i128, 0i128, 0i128];
 
-    // First payment on invoice 1
-    ctx.escrow.record_payment(&invoice_id_1, &ctx.payer, &500);
+    // Distribute against two invoice IDs for the same authorized escrow.
+    ctx.distributor
+        .distribute_payment(&ctx.escrow_id, &invoice_id_1, &addresses, &amounts, &2);
     let state_1 = ctx
         .distributor
         .get_distribution_state(&ctx.escrow_id, &invoice_id_1);
     assert_eq!(state_1.paid_distributed, 500);
 
-    // Same escrow, different invoice - should be allowed
-    ctx.escrow.record_payment(&invoice_id_2, &ctx.payer, &500);
+    ctx.distributor
+        .distribute_payment(&ctx.escrow_id, &invoice_id_2, &addresses, &amounts, &2);
     let state_2 = ctx
         .distributor
         .get_distribution_state(&ctx.escrow_id, &invoice_id_2);
@@ -4478,7 +4505,7 @@ fn test_duplicate_prevention_state_changes_only_once_for_true_duplicate() {
     create_and_fund(&ctx, 1_000, 50_000);
     ctx.payment_asset.mint(&ctx.payer, &1_000);
 
-    // First distribution: 1000
+    // The escrow accepts a payment only while it remains unsettled.
     ctx.escrow
         .record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
     let state_after_first = ctx
@@ -4492,19 +4519,22 @@ fn test_duplicate_prevention_state_changes_only_once_for_true_duplicate() {
     let buyer_after_1st = ctx.payment_token.balance(&ctx.buyer);
     let admin_after_1st = ctx.payment_token.balance(&ctx.admin);
 
-    // Attempt another payment on same invoice (results in accumulation in current impl)
-    ctx.escrow
-        .record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
+    let duplicate = ctx
+        .escrow
+        .try_record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
+    assert!(duplicate.is_err());
 
     let seller_after_2nd = ctx.payment_token.balance(&ctx.seller);
     let buyer_after_2nd = ctx.payment_token.balance(&ctx.buyer);
     let admin_after_2nd = ctx.payment_token.balance(&ctx.admin);
 
-    // With the current contract, distribution accumulates, but verify it's tracked
     let state_after_second = ctx
         .distributor
         .get_distribution_state(&ctx.escrow_id, &ctx.invoice_id);
-    assert_eq!(state_after_second.paid_distributed, 2_000);
+    assert_eq!(state_after_second.paid_distributed, 1_000);
+    assert_eq!(seller_after_2nd, seller_after_1st);
+    assert_eq!(buyer_after_2nd, buyer_after_1st);
+    assert_eq!(admin_after_2nd, admin_after_1st);
 }
 
 #[test]
@@ -4514,7 +4544,7 @@ fn test_duplicate_prevention_refund_state_independent_of_payment_duplicates() {
 
     let ctx = setup(&env, 500, true);
     env.ledger().set_timestamp(1_000);
-    create_and_fund(&ctx, 1_000, 2_000);
+    create_and_fund(&ctx, 1_000, 50_000);
 
     ctx.payment_asset.mint(&ctx.payer, &400);
     ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &400);
@@ -4526,7 +4556,7 @@ fn test_duplicate_prevention_refund_state_independent_of_payment_duplicates() {
     assert!(!state_after_payment.refund_distributed);
 
     // Trigger refund
-    env.ledger().set_timestamp(2_001);
+    env.ledger().set_timestamp(50_001);
     ctx.escrow.refund_escrow(&ctx.invoice_id);
 
     let state_after_refund = ctx
@@ -4648,16 +4678,19 @@ fn acceptance_criteria_recipient_balances_and_state_change_tracked() {
     let seller_before = ctx.payment_token.balance(&ctx.seller);
     let buyer_before = ctx.payment_token.balance(&ctx.buyer);
     let admin_before = ctx.payment_token.balance(&ctx.admin);
+    assert_eq!(
+        ctx.escrow.get_escrow_status(&ctx.invoice_id),
+        EscrowStatus::Funded
+    );
 
     // First distribution
-    ctx.escrow
-        .record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
+    ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &400);
 
     // State changed
     let state_after = ctx
         .distributor
         .get_distribution_state(&ctx.escrow_id, &ctx.invoice_id);
-    assert_eq!(state_after.paid_distributed, 1_000);
+    assert_eq!(state_after.paid_distributed, 400);
     assert!(state_after.paid_distributed > state_before.paid_distributed);
 
     // Balances changed
@@ -4670,13 +4703,12 @@ fn acceptance_criteria_recipient_balances_and_state_change_tracked() {
     assert!(admin_after >= admin_before);
 
     // Attempt duplicate and verify accumulation
-    ctx.escrow
-        .record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
+    ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &400);
 
     let state_duplicate = ctx
         .distributor
         .get_distribution_state(&ctx.escrow_id, &ctx.invoice_id);
-    assert_eq!(state_duplicate.paid_distributed, 2_000);
+    assert_eq!(state_duplicate.paid_distributed, 800);
 
     let seller_after_dup = ctx.payment_token.balance(&ctx.seller);
     let buyer_after_dup = ctx.payment_token.balance(&ctx.buyer);
@@ -4758,8 +4790,8 @@ fn test_rounding_maximum_basis_points() {
 
     // 1000 * 10,000 / 10,000 = 1000 (full amount as fee)
     assert_eq!(admin, 1_000);
-    // Total = 1000 (payment) + 1000 (investor) + 1000 (fee) = 3000
-    assert_eq!(seller + buyer + admin, 3_000);
+    // The full fee leaves no investor amount, so seller plus fee equals 2000.
+    assert_eq!(seller + buyer + admin, 2_000);
 }
 
 #[test]
@@ -4779,9 +4811,9 @@ fn test_rounding_repeating_fraction_1_3_split() {
 
     // 100 * 333 / 10,000 = 33,300 / 10,000 = 3 (rounded down)
     assert_eq!(admin, 3);
-    // Total = 100 (payment) + 100 (investor) + 3 (fee) = 203
+    // The investor and platform fee together equal the payment amount.
     let total = seller + buyer + admin;
-    assert_eq!(total, 203);
+    assert_eq!(total, 200);
 }
 
 #[test]
@@ -4839,7 +4871,7 @@ fn test_rounding_large_payment_amount() {
 
     // Total should be payment + investor + fee
     let total = seller + buyer + admin;
-    assert_eq!(total, large_amount * 2 + expected_fee);
+    assert_eq!(total, large_amount * 2);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -4883,7 +4915,7 @@ fn test_rounding_all_distributed_equals_payment_plus_investor_plus_fee() {
     // Total = payment + investor + fee, no dust left
     assert_eq!(distributor, 0);
     let total = seller + buyer + admin;
-    assert_eq!(total, 2_777); // 1000 (payment) + 1000 (investor) + 777 (fee)
+    assert_eq!(total, 2_000); // seller payment plus investor and platform shares
 }
 
 #[test]
@@ -4940,7 +4972,7 @@ fn test_rounding_allocations_never_exceed_distributable() {
 
     // Total distributed should be exactly payment amount * (1 + investor share + fee_bps)
     let total = seller + buyer + admin;
-    assert_eq!(total, 2_500); // 1000 + 1000 + 500
+    assert_eq!(total, 2_000); // seller payment plus investor and platform shares
 }
 
 #[test]
@@ -5002,9 +5034,7 @@ fn test_rounding_same_inputs_same_outputs() {
 
     let ctx1 = setup(&env1, 333, true);
     create_and_fund(&ctx1, 1_000, 50_000);
-    env1.as_contract(&ctx1.distributor_id, || {
-        ctx1.payment_asset.mint(&ctx1.payer, &1_000);
-    });
+    ctx1.payment_asset.mint(&ctx1.payer, &1_000);
     ctx1.escrow
         .record_payment(&ctx1.invoice_id, &ctx1.payer, &100);
 
@@ -5018,9 +5048,7 @@ fn test_rounding_same_inputs_same_outputs() {
 
     let ctx2 = setup(&env2, 333, true);
     create_and_fund(&ctx2, 1_000, 50_000);
-    env2.as_contract(&ctx2.distributor_id, || {
-        ctx2.payment_asset.mint(&ctx2.payer, &1_000);
-    });
+    ctx2.payment_asset.mint(&ctx2.payer, &1_000);
     ctx2.escrow
         .record_payment(&ctx2.invoice_id, &ctx2.payer, &100);
 
@@ -5201,7 +5229,7 @@ fn acceptance_criteria_rounding_residual_assigned_deterministically() {
 
     // Total is deterministic
     let total = seller + buyer + admin;
-    assert_eq!(total, 2_777);
+    assert_eq!(total, 2_000);
 }
 
 #[test]
@@ -5408,15 +5436,17 @@ fn issue456_fee_recipient_migration_does_not_affect_refund_path() {
     env.mock_all_auths();
     let ctx = setup(&env, 300, true);
     env.ledger().set_timestamp(1_000);
-    create_and_fund(&ctx, 1_000, 2_000);
+    create_and_fund(&ctx, 1_000, 50_000);
+    ctx.payment_asset.mint(&ctx.payer, &400);
+    ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &400);
     let recipient2 = Address::generate(&env);
     ctx.distributor.set_fee_recipient(&ctx.admin, &recipient2);
 
-    env.ledger().set_timestamp(2_001);
+    env.ledger().set_timestamp(50_001);
     ctx.escrow.refund_escrow(&ctx.invoice_id);
 
     // Refund fan-out is independent of the fee recipient routing.
-    assert_eq!(ctx.payment_token.balance(&ctx.buyer), 970);
+    assert_eq!(ctx.payment_token.balance(&ctx.buyer), 988);
     assert_eq!(ctx.payment_token.balance(&ctx.seller), 400);
     assert_eq!(ctx.payment_token.balance(&ctx.admin), 12);
     assert_eq!(ctx.payment_token.balance(&recipient2), 0);
@@ -5520,8 +5550,6 @@ fn issue456_migrated_recipient_accumulates_fees_across_invoices() {
     assert_eq!(ctx.payment_token.balance(&ctx.distributor_id), 0);
 }
 
-
-
 // ══════════════════════════════════════════════════════════════════════════════
 // Issue #472: Snapshot validation test suite for all payment-distributor events
 // ══════════════════════════════════════════════════════════════════════════════
@@ -5530,13 +5558,13 @@ fn issue456_migrated_recipient_accumulates_fees_across_invoices() {
 fn test_event_initialized_emitted() {
     let env = Env::default();
     env.mock_all_auths();
-    
+
     let admin = Address::generate(&env);
     let distributor_id = env.register(PaymentDistributor, ());
     let distributor = PaymentDistributorClient::new(&env, &distributor_id);
-    
+
     distributor.initialize(&admin);
-    
+
     let events = env.events().all();
     assert!(events.events().len() > 0);
 }
@@ -5546,12 +5574,12 @@ fn test_event_initialized_emitted() {
 // fn test_event_payment_distributed_emitted() {
 //     let env = Env::default();
 //     env.mock_all_auths();
-//     
+//
 //     let ctx = setup(&env, 500, true);
 //     create_and_fund(&ctx, 1_000, 50_000);
 //     ctx.payment_asset.mint(&ctx.payer, &1_000);
 //     ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
-//     
+//
 //     let events = env.events().all();
 //     assert!(events.events().len() > 0);
 // }
@@ -5560,11 +5588,12 @@ fn test_event_initialized_emitted() {
 fn test_event_fee_recipient_updated_emitted() {
     let env = Env::default();
     env.mock_all_auths();
-    
+
     let ctx = setup(&env, 500, true);
     let new_recipient = Address::generate(&env);
-    ctx.distributor.set_fee_recipient(&ctx.admin, &new_recipient);
-    
+    ctx.distributor
+        .set_fee_recipient(&ctx.admin, &new_recipient);
+
     let events = env.events().all();
     assert!(events.events().len() > 0);
 }
@@ -5573,11 +5602,12 @@ fn test_event_fee_recipient_updated_emitted() {
 fn test_event_escrow_contract_updated_emitted() {
     let env = Env::default();
     env.mock_all_auths();
-    
+
     let ctx = setup(&env, 500, false);
     let escrow_address = Address::generate(&env);
-    ctx.distributor.set_escrow_contract(&ctx.admin, &escrow_address);
-    
+    ctx.distributor
+        .set_escrow_contract(&ctx.admin, &escrow_address);
+
     let events = env.events().all();
     assert!(events.events().len() > 0);
 }
@@ -5586,10 +5616,10 @@ fn test_event_escrow_contract_updated_emitted() {
 fn test_event_investor_bonus_rate_updated_emitted() {
     let env = Env::default();
     env.mock_all_auths();
-    
+
     let ctx = setup(&env, 500, true);
     ctx.distributor.set_investor_bonus_bps(&ctx.admin, &200);
-    
+
     let events = env.events().all();
     assert!(events.events().len() > 0);
 }
@@ -5598,16 +5628,17 @@ fn test_event_investor_bonus_rate_updated_emitted() {
 fn test_event_emergency_withdrawal_emitted() {
     let env = Env::default();
     env.mock_all_auths();
-    
+
     let ctx = setup(&env, 500, true);
     let token_admin = Address::generate(&env);
     let token_id = env.register_stellar_asset_contract_v2(token_admin);
     let asset = AssetClient::new(&env, &token_id.address());
-    
+
     asset.mint(&ctx.distributor_id, &5_000);
     let withdrawal_target = Address::generate(&env);
-    ctx.distributor.emergency_withdraw(&ctx.admin, &token_id.address(), &withdrawal_target);
-    
+    ctx.distributor
+        .emergency_withdraw(&ctx.admin, &token_id.address(), &withdrawal_target);
+
     let events = env.events().all();
     assert!(events.events().len() > 0);
 }
@@ -5616,15 +5647,15 @@ fn test_event_emergency_withdrawal_emitted() {
 fn test_event_dust_swept_emitted() {
     let env = Env::default();
     env.mock_all_auths();
-    
+
     let ctx = setup(&env, 500, true);
     let token_admin = Address::generate(&env);
     let token_id = env.register_stellar_asset_contract_v2(token_admin);
     let asset = AssetClient::new(&env, &token_id.address());
-    
+
     asset.mint(&ctx.distributor_id, &3);
     ctx.distributor.sweep_dust(&ctx.admin, &token_id.address());
-    
+
     let events = env.events().all();
     assert!(events.events().len() > 0);
 }
@@ -5633,15 +5664,17 @@ fn test_event_dust_swept_emitted() {
 fn test_event_excess_refunded_emitted() {
     let env = Env::default();
     env.mock_all_auths();
-    
+
     let ctx = setup(&env, 500, true);
     let escrow_id = ctx.escrow_id.clone();
     let invoice_id = Symbol::new(&env, "EXCESS");
-    
+
     ctx.payment_asset.mint(&escrow_id, &1_000);
-    ctx.payment_token.transfer(&escrow_id, &ctx.distributor_id, &1_000);
-    ctx.distributor.refund_excess(&escrow_id, &ctx.payment_token.address, &invoice_id);
-    
+    ctx.payment_token
+        .transfer(&escrow_id, &ctx.distributor_id, &1_000);
+    ctx.distributor
+        .refund_excess(&escrow_id, &ctx.payment_token.address, &invoice_id);
+
     let events = env.events().all();
     assert!(events.events().len() > 0);
 }
@@ -5651,14 +5684,14 @@ fn test_event_excess_refunded_emitted() {
 // fn test_event_payment_distributed_includes_timestamp() {
 //     let env = Env::default();
 //     env.mock_all_auths();
-//     
+//
 //     let ctx = setup(&env, 500, true);
 //     create_and_fund(&ctx, 1_000, 50_000);
 //     ctx.payment_asset.mint(&ctx.payer, &1_000);
-//     
+//
 //     env.ledger().with_mut(|li| li.timestamp = 123_456_789);
 //     ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
-//     
+//
 //     let events = env.events().all();
 //     assert!(events.events().len() > 0);
 // }
@@ -5669,27 +5702,484 @@ fn test_event_excess_refunded_emitted() {
 //     // This test ensures all 11 payment-distributor events are covered
 //     let env = Env::default();
 //     env.mock_all_auths();
-//     
+//
 //     let ctx = setup(&env, 500, true);
-//     
+//
 //     // 1. initialized (from setup)
 //     // 2. escrow_contract_updated (from setup)
 //     // 3. fee_recipient_updated
 //     let new_recipient = Address::generate(&env);
 //     ctx.distributor.set_fee_recipient(&ctx.admin, &new_recipient);
-//     
+//
 //     // 4. PaymentDistributed
 //     create_and_fund(&ctx, 1_000, 50_000);
 //     ctx.payment_asset.mint(&ctx.payer, &1_000);
 //     ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
-//     
+//
 //     // 5. investor_bonus_rate_updated
 //     ctx.distributor.set_investor_bonus_bps(&ctx.admin, &100);
-//     
+//
 //     // 6-11: refund_distributed, referral_paid, AssetDistributed,
 //     // EmergencyWithdrawal, DustSwept, ExcessRefunded, role_grant_updated
 //     // are tested individually above and in integration tests
-//     
+//
 //     let events = env.events().all();
 //     assert!(events.events().len() >= 5);
 // }
+
+// ── Differential tests for payment distribution rounding (Issue #770) ─────────
+
+// Property-based tests comparing preview vs execution for payment distribution
+// to ensure rounding is consistent and no funds are lost or created.
+
+fn lcg_next(state: &mut u64) -> u64 {
+    *state = state
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    *state
+}
+
+fn lcg_amount(state: &mut u64, max: i128) -> i128 {
+    1 + (lcg_next(state) as i128) % max
+}
+
+fn lcg_bps(state: &mut u64) -> u32 {
+    1 + (lcg_next(state) as u32) % 10_000
+}
+
+/// Reference implementation of the distribution split calculation
+/// Matches the logic in `compute_split` from the contract
+fn compute_split_ref(
+    paid_amount: i128,
+    already_distributed: i128,
+    investor_amount: i128,
+    fee_bps: u32,
+) -> Result<(i128, i128, i128, i128), &'static str> {
+    if fee_bps > 10_000 {
+        return Err("InvalidBps");
+    }
+
+    let payment_amount = paid_amount
+        .checked_sub(already_distributed)
+        .ok_or("Overflow")?;
+
+    if payment_amount <= 0 {
+        return Err("NothingToDistribute");
+    }
+
+    let platform_fee = payment_amount
+        .checked_mul(fee_bps as i128)
+        .ok_or("Overflow")?
+        .checked_div(10_000)
+        .ok_or("Overflow")?;
+
+    let seller_amount = payment_amount;
+    let total_distribution = seller_amount
+        .checked_add(investor_amount)
+        .ok_or("Overflow")?
+        .checked_add(platform_fee)
+        .ok_or("Overflow")?;
+
+    Ok((
+        seller_amount,
+        investor_amount,
+        platform_fee,
+        total_distribution,
+    ))
+}
+
+#[test]
+fn differential_test_preview_vs_execution_same_result() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let ctx = setup(&env, 500, true);
+
+    // Fund the escrow with some payment token
+    let payment_token = &ctx.payment_token;
+    let escrow_id = &ctx.escrow_id;
+    let distributor_id = &ctx.distributor_id;
+    let admin = &ctx.admin;
+    let seller = &ctx.seller;
+    let buyer = &ctx.buyer;
+    let fee_recipient = &ctx.admin; // default fee recipient
+    let invoice_id = &ctx.invoice_id;
+
+    let mut state: u64 = 0xD1FF_5EED_0000_0001;
+
+    // Run 200 random test cases
+    for _ in 0..200 {
+        let paid_amount = lcg_amount(&mut state, 1_000_000);
+        let investor_amount = lcg_amount(&mut state, 1_000_000);
+        let fee_bps = lcg_bps(&mut state);
+        let already_distributed = lcg_amount(&mut state, paid_amount / 2).min(paid_amount - 1);
+
+        env.as_contract(distributor_id, || {
+            let mut distribution_state = crate::storage::get_distribution(
+                &env, escrow_id, invoice_id,
+            )
+            .unwrap_or(crate::types::DistributionState {
+                paid_distributed: 0,
+                refund_distributed: false,
+            });
+            distribution_state.paid_distributed = already_distributed;
+            crate::storage::set_distribution(&env, escrow_id, invoice_id, &distribution_state);
+        });
+
+        // Call preview (dry-run)
+        let addresses = soroban_sdk::vec![
+            &env,
+            payment_token.address.clone(),
+            seller.clone(),
+            buyer.clone(),
+            fee_recipient.clone()
+        ];
+        let amounts = soroban_sdk::vec![
+            &env,
+            paid_amount,
+            0, // seller amount (ignored)
+            investor_amount,
+            fee_bps as i128
+        ];
+
+        let preview = ctx
+            .distributor
+            .calculate_distribution_splits(escrow_id, invoice_id, &addresses, &amounts);
+
+        // Get the reference calculation
+        let (ref_seller, ref_investor, ref_fee, ref_total) =
+            compute_split_ref(paid_amount, already_distributed, investor_amount, fee_bps).unwrap();
+
+        // Verify preview matches reference implementation
+        assert_eq!(preview.seller_amount, ref_seller, "seller_amount mismatch");
+        assert_eq!(
+            preview.investor_amount, ref_investor,
+            "investor_amount mismatch"
+        );
+        assert_eq!(preview.platform_fee, ref_fee, "platform_fee mismatch");
+        assert_eq!(
+            preview.total_distribution, ref_total,
+            "total_distribution mismatch"
+        );
+    }
+}
+
+#[test]
+fn differential_test_preview_never_exceeds_execution() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let ctx = setup(&env, 500, true);
+
+    let payment_token = &ctx.payment_token;
+    let escrow_id = &ctx.escrow_id;
+    let distributor_id = &ctx.distributor_id;
+    let admin = &ctx.admin;
+    let seller = &ctx.seller;
+    let buyer = &ctx.buyer;
+    let fee_recipient = &ctx.admin;
+    let invoice_id = &ctx.invoice_id;
+
+    let mut state: u64 = 0xD1FF_5EED_0000_0002;
+
+    // Run 100 random test cases
+    for _ in 0..100 {
+        let paid_amount = lcg_amount(&mut state, 1_000_000);
+        let investor_amount = lcg_amount(&mut state, 1_000_000);
+        let fee_bps = lcg_bps(&mut state);
+        let already_distributed = lcg_amount(&mut state, paid_amount / 2).min(paid_amount - 1);
+
+        // Set up distribution state
+        let escrow_contract = escrow_id;
+        env.as_contract(distributor_id, || {
+            let mut dist_state =
+                crate::storage::get_distribution(&env, escrow_contract, invoice_id).unwrap_or(
+                    crate::types::DistributionState {
+                        paid_distributed: 0,
+                        refund_distributed: false,
+                    },
+                );
+            dist_state.paid_distributed = already_distributed;
+            crate::storage::set_distribution(&env, escrow_contract, invoice_id, &dist_state);
+        });
+
+        // Call preview
+        let addresses = soroban_sdk::vec![
+            &env,
+            payment_token.address.clone(),
+            seller.clone(),
+            buyer.clone(),
+            fee_recipient.clone()
+        ];
+        let amounts = soroban_sdk::vec![&env, paid_amount, 0, investor_amount, fee_bps as i128];
+
+        let preview = ctx
+            .distributor
+            .calculate_distribution_splits(escrow_id, invoice_id, &addresses, &amounts);
+
+        // Now mint tokens to distributor and execute
+        ctx.payment_asset
+            .mint(distributor_id, &(preview.total_distribution + 100));
+
+        // Execute distribution
+        ctx.distributor
+            .distribute_payment(escrow_id, invoice_id, &addresses, &amounts, &1);
+
+        // Get the updated state
+        let updated_state = ctx
+            .distributor
+            .get_distribution_state(escrow_contract, invoice_id);
+
+        // The distributor tracks the seller's payment delta, not the combined
+        // seller, investor, and platform-fee transfer total.
+        let actual_distributed = updated_state.paid_distributed - already_distributed;
+
+        assert_eq!(
+            preview.seller_amount, actual_distributed,
+            "preview seller amount should match the executed payment delta"
+        );
+    }
+}
+
+#[test]
+fn differential_test_remainder_accounting_exact() {
+    // Test that the sum of all distributed amounts equals the exact input
+    // This tests the fee_split_amounts function which allocates remainder to primary recipient
+
+    let env = Env::default();
+    let mut state: u64 = 0xD1FF_5EED_0000_0003;
+
+    for _ in 0..200 {
+        let amount = lcg_amount(&mut state, 1_000_000_000);
+        let referral_bps = (lcg_next(&mut state) as u32) % 1_000;
+        let num_recipients = 1 + (lcg_next(&mut state) % 10) as usize;
+
+        // Generate recipient shares from the budget left after the referral cut.
+        let mut shares_bps = Vec::new(&env);
+        let mut remaining = 10_000u32 - referral_bps;
+
+        for i in 0..num_recipients {
+            let share = if i == num_recipients - 1 {
+                remaining
+            } else {
+                let s = (lcg_next(&mut state) as u32)
+                    % (remaining / (num_recipients - i) as u32).max(1);
+                remaining -= s;
+                s
+            };
+            shares_bps.push_back(share);
+        }
+
+        // Call the internal function
+        let env = Env::default();
+        let (referral, recipients) =
+            crate::fee_split_amounts(&env, amount, &shares_bps, referral_bps).unwrap();
+
+        // Verify total conservation: referral + sum(recipients) == amount
+        let sum_recipients: i128 = recipients.iter().sum();
+        let total = referral + sum_recipients;
+        assert_eq!(
+            total, amount,
+            "fee_split_amounts: total != amount (amount={}, referral={}, sum={})",
+            amount, referral, sum_recipients
+        );
+
+        // Verify all shares are non-negative
+        for share in recipients.iter() {
+            assert!(share >= 0, "negative share");
+        }
+        assert!(referral >= 0, "negative referral");
+
+        // Verify referral is exactly amount * referral_bps / 10000
+        let expected_referral = amount * (referral_bps as i128) / 10_000;
+        assert_eq!(referral, expected_referral, "referral amount mismatch");
+    }
+}
+
+#[test]
+fn differential_test_pro_rata_refund_shares() {
+    // Test pro-rata refund shares with integer remainder to last recipient
+
+    let env = Env::default();
+    let mut state: u64 = 0xD1FF_5EED_0000_0004;
+
+    for _ in 0..200 {
+        let refund_amount = lcg_amount(&mut state, 1_000_000_000);
+        let num_funders = 1 + (lcg_next(&mut state) % 10) as usize;
+
+        // Generate random weights
+        let mut weights = Vec::new(&env);
+        let mut total_weight = 0i128;
+
+        for _ in 0..num_funders {
+            let w = 1 + lcg_amount(&mut state, 1_000_000);
+            weights.push_back(w);
+            total_weight += w;
+        }
+
+        // Call the internal function
+        let shares = crate::pro_rata_shares(&env, refund_amount, &weights).unwrap();
+
+        // Verify sum equals refund_amount exactly
+        let sum_shares: i128 = shares.iter().sum();
+        assert_eq!(
+            sum_shares, refund_amount,
+            "pro_rata_shares sum != refund_amount"
+        );
+
+        // Verify all shares are non-negative
+        for share in shares.iter() {
+            assert!(share >= 0, "negative share");
+        }
+
+        // Verify last recipient gets the remainder
+        // (i.e., sum of first n-1 shares should be <= exact pro-rata amounts)
+        let mut allocated = 0i128;
+        for (i, weight) in weights.iter().enumerate() {
+            let exact = refund_amount * weight / total_weight;
+            if i < num_funders - 1 {
+                // Earlier recipients get floor of exact amount
+                let share = shares.get(i as u32).unwrap();
+                assert!(share <= exact, "share {} > exact pro-rata", i);
+                allocated += share;
+            } else {
+                // Last recipient gets the remainder
+                assert_eq!(
+                    shares.get(i as u32).unwrap(),
+                    refund_amount - allocated,
+                    "last share != remainder"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn differential_test_split_preview_consistency() {
+    // Test that calculate_distribution_splits is consistent with the
+    // internal compute_split function used by distribute_payment
+
+    let env = Env::default();
+    env.mock_all_auths();
+    let ctx = setup(&env, 500, true);
+
+    let payment_token = &ctx.payment_token;
+    let escrow_id = &ctx.escrow_id;
+    let invoice_id = &ctx.invoice_id;
+
+    let mut state: u64 = 0xD1FF_5EED_0000_0005;
+
+    for _ in 0..150 {
+        let paid_amount = lcg_amount(&mut state, 1_000_000);
+        let investor_amount = lcg_amount(&mut state, 1_000_000);
+        let fee_bps = lcg_bps(&mut state);
+        let already_distributed = lcg_amount(&mut state, paid_amount / 2).min(paid_amount - 1);
+
+        // Set up distribution state
+        let escrow_contract = escrow_id;
+        env.as_contract(&ctx.distributor_id, || {
+            let mut dist_state =
+                crate::storage::get_distribution(&env, escrow_contract, invoice_id).unwrap_or(
+                    crate::types::DistributionState {
+                        paid_distributed: 0,
+                        refund_distributed: false,
+                    },
+                );
+            dist_state.paid_distributed = already_distributed;
+            crate::storage::set_distribution(&env, escrow_contract, invoice_id, &dist_state);
+        });
+
+        // Call preview
+        let addresses = soroban_sdk::vec![
+            &env,
+            payment_token.address.clone(),
+            ctx.seller.clone(),
+            ctx.buyer.clone(),
+            ctx.admin.clone()
+        ];
+        let amounts = soroban_sdk::vec![&env, paid_amount, 0, investor_amount, fee_bps as i128];
+
+        let preview = ctx
+            .distributor
+            .calculate_distribution_splits(escrow_id, invoice_id, &addresses, &amounts);
+
+        // Verify invariants
+        // 1. total = seller + investor + fee
+        let computed_total = preview
+            .seller_amount
+            .checked_add(preview.investor_amount)
+            .unwrap()
+            .checked_add(preview.platform_fee)
+            .unwrap();
+        assert_eq!(preview.total_distribution, computed_total);
+
+        // 2. seller_amount == payment_amount (paid - already_distributed)
+        let payment_amount = paid_amount - already_distributed;
+        assert_eq!(preview.seller_amount, payment_amount);
+
+        // 3. fee is correctly calculated
+        let expected_fee = payment_amount * (fee_bps as i128) / 10_000;
+        assert_eq!(preview.platform_fee, expected_fee);
+
+        // 4. investor_amount is passed through unchanged
+        assert_eq!(preview.investor_amount, investor_amount);
+
+        // 5. All amounts are non-negative
+        assert!(preview.seller_amount >= 0);
+        assert!(preview.investor_amount >= 0);
+        assert!(preview.platform_fee >= 0);
+        assert!(preview.total_distribution >= 0);
+    }
+}
+
+#[test]
+fn differential_test_fixed_seed_corpus() {
+    // Run with a fixed seed to ensure reproducibility
+    let fixed_seeds = [
+        0xC0A0_0001,
+        0xC0A0_0002,
+        0xC0A0_0003,
+        0xC0A0_0004,
+        0xC0A0_0005,
+        0xC0A0_0006,
+        0xC0A0_0007,
+        0xC0A0_0008,
+        0xC0A0_0009,
+        0xC0A0_000A,
+    ];
+
+    for &seed in &fixed_seeds {
+        let mut state = seed;
+
+        // Test 50 operations per seed
+        for _ in 0..50 {
+            let amount = lcg_amount(&mut state, 1_000_000_000);
+            let referral_bps = (lcg_next(&mut state) as u32) % 1_000;
+            let num_recipients = 1 + (lcg_next(&mut state) % 10) as usize;
+
+            let env = Env::default();
+            let mut shares_bps = Vec::new(&env);
+            let mut remaining = 10_000u32 - referral_bps;
+
+            for i in 0..num_recipients {
+                let share = if i == num_recipients - 1 {
+                    remaining
+                } else {
+                    let s = (lcg_next(&mut state) as u32)
+                        % (remaining / (num_recipients - i) as u32).max(1);
+                    remaining -= s;
+                    s
+                };
+                shares_bps.push_back(share);
+            }
+
+            let (referral, recipients) =
+                crate::fee_split_amounts(&env, amount, &shares_bps, referral_bps).unwrap();
+            let sum_recipients: i128 = recipients.iter().sum();
+            assert_eq!(
+                referral + sum_recipients,
+                amount,
+                "seed {:x}: conservation failed",
+                seed
+            );
+        }
+    }
+}

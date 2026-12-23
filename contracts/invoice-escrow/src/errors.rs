@@ -140,11 +140,38 @@ pub enum Error {
     MaxFundingThresholdExceeded = 63,
     /// Wallet's secondary-market buy limit for the current window was exceeded.
     BuyLimitExceeded = 64,
-    ManifestExists = 65,
-    ManifestNotFound = 66,
-    DuplicateDocument = 67,
-    InvalidDisputeStage = 68,
-    AppealWindowClosed = 69,
-    AppealWindowOpen = 70,
-    InvalidDisputeOutcome = 71,
+    /// The currency is not in the admin-configured supported currency list.
+    UnsupportedCurrency = 65,
+    /// The FX oracle rate is older than the allowed staleness window.
+    StalePrice = 66,
+    /// No FX oracle contract has been configured.
+    FxOracleNotSet = 67,
+    /// Per-invoice investor cap reached; get_investor_count reports current/max.
+    InvestorCapReached = 68,
+    /// Custody already registered for the destination custodian and invoice.
+    CustodyExists = 69,
+    /// No beneficial ownership record exists for this position.
+    CustodyNotFound = 70,
+    /// Operation would dispose of a beneficial owner's reserved position.
+    PositionInCustody = 71,
+    /// Issuer must restore its collateral ratio before creating invoices.
+    CollateralTopUpRequired = 72,
+    /// Collateral account has not been configured for this issuer.
+    CollateralNotConfigured = 73,
+    /// Issuer's collateral already meets the required ratio.
+    CollateralRatioHealthy = 74,
+    /// Invalid collateral threshold or mismatched collateral/payment token.
+    InvalidCollateralConfig = 75,
+    /// Payout would consume collateral reserved for issuer obligations.
+    CollateralReserved = 76,
+    /// Payout would consume repayment deposits reserved for another invoice.
+    RepaymentReserved = 77,
+    /// The receipt cursor is beyond the number of receipts recorded.
+    InvalidCursor = 78,
+    /// The invoice has reached its retained receipt-history limit.
+    ReceiptLimitReached = 79,
+    /// Pending settlement proposal has expired.
+    SettlementProposalExpired = 80,
+    /// No installment milestone exists at the requested schedule position.
+    InstallmentNotFound = 81,
 }

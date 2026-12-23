@@ -1,4 +1,18 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
 
 #[cfg(test)]
 mod test;
@@ -6,6 +20,7 @@ mod test;
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, Address, Env, Symbol, Vec, U256,
 };
+use ss_common::ttl::{extend_instance, extend_persistent};
 
 /// Upper bound on nonces burned in one `bulk_invalidate` call.
 pub const MAX_BULK_INVALIDATE: u32 = 50;
@@ -34,15 +49,19 @@ pub struct NonceRegistry;
 impl NonceRegistry {
     /// `consumer` is the contract that verifies signed messages and spends nonces.
     pub fn initialize(env: Env, consumer: Address) -> Result<(), Error> {
+        extend_instance(&env);
         if env.storage().instance().has(&StorageKey::Consumer) {
             return Err(Error::AlreadyInitialized);
         }
-        env.storage().instance().set(&StorageKey::Consumer, &consumer);
+        env.storage()
+            .instance()
+            .set(&StorageKey::Consumer, &consumer);
         Ok(())
     }
 
     /// Marks `nonce` as used for `wallet`; fails if it was already consumed.
     pub fn consume_nonce(env: Env, wallet: Address, nonce: U256) -> Result<(), Error> {
+        extend_instance(&env);
         let consumer: Address = env
             .storage()
             .instance()
@@ -58,6 +77,7 @@ impl NonceRegistry {
     }
 
     pub fn is_nonce_used(env: Env, wallet: Address, nonce: U256) -> bool {
+        extend_persistent(&env, &StorageKey::Used(wallet.clone(), nonce.clone()));
         env.storage()
             .persistent()
             .has(&StorageKey::Used(wallet, nonce))
@@ -66,6 +86,7 @@ impl NonceRegistry {
     /// Lets a wallet pre-emptively burn nonces it no longer wants honoured.
     /// Nonces that are already used are skipped rather than rejected.
     pub fn bulk_invalidate(env: Env, wallet: Address, nonces: Vec<U256>) -> Result<(), Error> {
+        extend_instance(&env);
         wallet.require_auth();
         if nonces.len() > MAX_BULK_INVALIDATE {
             return Err(Error::BatchTooLarge);
@@ -82,10 +103,21 @@ impl NonceRegistry {
 impl NonceRegistry {
     #[allow(deprecated)]
     fn mark_used(env: &Env, wallet: Address, nonce: U256) {
+        // Used nonce markers must outlive the replay window and remain available for 180 days.
         env.storage()
             .persistent()
             .set(&StorageKey::Used(wallet.clone(), nonce.clone()), &true);
+        extend_persistent(env, &StorageKey::Used(wallet.clone(), nonce.clone()));
         let topics = (Symbol::new(env, "NonceConsumed"), wallet);
         env.events().publish(topics, nonce);
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

@@ -36,6 +36,13 @@ pub fn escrow_status_changed(env: &Env, inv_id: Symbol, status: EscrowStatus, ti
     );
 }
 
+pub fn currency_max_age_set(env: &Env, currency: &Symbol, max_age_secs: u64) {
+    env.events().publish(
+        (Symbol::new(env, "currency_max_age_set"), currency.clone()),
+        max_age_secs,
+    );
+}
+
 pub fn escrow_created(
     env: &Env,
     inv_id: Symbol,
@@ -100,6 +107,24 @@ pub fn payment_settled(
     env.events().publish(
         (Symbol::new(env, "payment_settled"),),
         (inv_id, amount, platform_fee, investor_amount),
+    );
+}
+
+/// Publish the append-only receipt created by a successful payment.
+pub fn payment_receipt_created(
+    env: &Env,
+    invoice_id: &Symbol,
+    payer: &Address,
+    amount: i128,
+    ledger_timestamp: u64,
+    sequence: u32,
+) {
+    env.events().publish(
+        (
+            Symbol::new(env, "payment_receipt_created"),
+            invoice_id.clone(),
+        ),
+        (payer.clone(), amount, ledger_timestamp, sequence),
     );
 }
 
@@ -209,24 +234,6 @@ pub fn investment_partially_refunded(
             invoice_id.clone(),
         ),
         (amount_refunded, remaining_position),
-    );
-}
-
-pub fn partial_fill_executed(
-    env: &Env,
-    invoice_id: &BytesN<32>,
-    investor: &Address,
-    requested: i128,
-    accepted: i128,
-    returned: i128,
-) {
-    env.events().publish(
-        (
-            Symbol::new(env, "PartialFillExecuted"),
-            invoice_id.clone(),
-            investor.clone(),
-        ),
-        (requested, accepted, returned),
     );
 }
 
@@ -410,41 +417,6 @@ pub fn dispute_resolved(env: &Env, inv_id: Symbol, favour: Symbol, timed_out: bo
     );
 }
 
-pub fn dispute_proposed(env: &Env, inv_id: Symbol, favour: Symbol, deadline: u64) {
-    env.events().publish(
-        (Symbol::new(env, "DisputeProposed"),),
-        (inv_id, favour, deadline),
-    );
-}
-
-pub fn dispute_escalated(env: &Env, inv_id: Symbol, appellant: &Address, deposit: i128) {
-    env.events().publish(
-        (Symbol::new(env, "DisputeEscalated"),),
-        (inv_id, appellant.clone(), deposit),
-    );
-}
-
-pub fn dispute_finalized(env: &Env, inv_id: Symbol, seller_won: bool) {
-    env.events().publish(
-        (Symbol::new(env, "DisputeFinalized"),),
-        (inv_id, seller_won),
-    );
-}
-
-pub fn manifest_registered(env: &Env, invoice_id: BytesN<32>, hash: BytesN<32>) {
-    env.events().publish(
-        (Symbol::new(env, "ManifestRegistered"),),
-        (invoice_id, hash),
-    );
-}
-
-pub fn manifest_amended(env: &Env, invoice_id: BytesN<32>, hash: BytesN<32>, version: u32) {
-    env.events().publish(
-        (Symbol::new(env, "ManifestAmended"),),
-        (invoice_id, hash, version),
-    );
-}
-
 /// Publish `installment_schedule_set` when a seller configures (or replaces)
 /// the installment repayment milestone schedule for an invoice.
 pub fn installment_schedule_set(
@@ -496,6 +468,21 @@ pub fn max_investors_updated(env: &Env, count: u32) {
         .publish((Symbol::new(env, "max_investors_updated"),), count);
 }
 
+/// Publish an over-subscription result so clients can display accepted and returned funds.
+pub fn partial_fill_executed(
+    env: &Env,
+    invoice_id: &BytesN<32>,
+    investor: &Address,
+    requested: i128,
+    accepted: i128,
+    returned: i128,
+) {
+    env.events().publish(
+        (Symbol::new(env, "PartialFillExecuted"), invoice_id.clone()),
+        (investor.clone(), requested, accepted, returned),
+    );
+}
+
 // ── Issue #443: Timelock controller events ────────────────────────────────────
 
 /// Emitted when an admin proposes a timelocked parameter change.
@@ -516,5 +503,58 @@ pub fn param_change_executed(env: &Env, proposal: &crate::types::PendingParamCha
     env.events().publish(
         (Symbol::new(env, "param_change_executed"),),
         (proposal.param as u32, proposal.new_value),
+    );
+}
+
+// ── Multi-currency investment events ──────────────────────────────────────────
+
+/// Publish a multi-currency investment with its normalised base amount.
+pub fn currency_invested(
+    env: &Env,
+    invoice_id: &BytesN<32>,
+    investor: &Address,
+    currency: &Symbol,
+    amount: i128,
+    base_amount: i128,
+) {
+    env.events().publish(
+        (Symbol::new(env, "currency_invested"), invoice_id.clone()),
+        (investor.clone(), currency.clone(), amount, base_amount),
+    );
+}
+
+pub fn allocation_applied(
+    env: &Env,
+    invoice_id: &BytesN<32>,
+    strategy: crate::types::AllocationStrategy,
+    total_allocated: i128,
+) {
+    env.events().publish(
+        (Symbol::new(env, "allocation_applied"), invoice_id.clone()),
+        (strategy as u32, total_allocated),
+    );
+}
+
+/// Publish `penalty_accrued` when a missed installment accrues penalty for a
+/// batch of newly-complete accrual intervals (#822).
+pub fn penalty_accrued(
+    env: &Env,
+    inv_id: Symbol,
+    installment_index: u32,
+    from_interval: u32,
+    to_interval: u32,
+    amount: i128,
+    ledger: u32,
+) {
+    env.events().publish(
+        (Symbol::new(env, "penalty_accrued"),),
+        (
+            inv_id,
+            installment_index,
+            from_interval,
+            to_interval,
+            amount,
+            ledger,
+        ),
     );
 }

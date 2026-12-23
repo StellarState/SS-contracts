@@ -1,7 +1,21 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, symbol_short, Address, BytesN, Env, Vec,
+    contract, contracterror, contractimpl, contracttype, symbol_short, Address, BytesN, Env,
 };
 
 const MAX_RATE_BPS: u32 = 100_000;
@@ -15,18 +29,9 @@ pub struct Rate {
 
 #[derive(Clone)]
 #[contracttype]
-pub struct ListingPrice {
-    pub ask_price: i128,
-    pub quantity: i128,
-    pub recorded_at: u64,
-}
-
-#[derive(Clone)]
-#[contracttype]
 enum DataKey {
     Admin,
     Rate(BytesN<32>),
-    PriceHistory(BytesN<32>),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -86,73 +91,6 @@ impl InterestRateOracle {
     pub fn get_rate_bps(env: Env, invoice_id: BytesN<32>) -> Result<u32, Error> {
         Ok(Self::get_rate(env, invoice_id)?.rate_bps)
     }
-
-    /// Record an ask price and retain the last 90 days of observations.
-    pub fn record_listing_price(
-        env: Env,
-        invoice_id: BytesN<32>,
-        ask_price: i128,
-        quantity: i128,
-    ) -> Result<(), Error> {
-        let admin: Address = env
-            .storage()
-            .instance()
-            .get(&DataKey::Admin)
-            .ok_or(Error::NotInitialized)?;
-        admin.require_auth();
-        if ask_price <= 0 || quantity <= 0 {
-            return Err(Error::InvalidRate);
-        }
-        let mut history: Vec<ListingPrice> = env
-            .storage()
-            .persistent()
-            .get(&DataKey::PriceHistory(invoice_id.clone()))
-            .unwrap_or(Vec::new(&env));
-        history.push_back(ListingPrice {
-            ask_price,
-            quantity,
-            recorded_at: env.ledger().timestamp(),
-        });
-        let cutoff = env.ledger().timestamp().saturating_sub(90 * 24 * 60 * 60);
-        while history.len() > 0 && history.get(0).unwrap().recorded_at < cutoff {
-            history.remove(0);
-        }
-        env.storage()
-            .persistent()
-            .set(&DataKey::PriceHistory(invoice_id.clone()), &history);
-        env.events()
-            .publish((symbol_short!("price"), invoice_id), (ask_price, quantity));
-        Ok(())
-    }
-
-    pub fn get_price_history(env: Env, invoice_id: BytesN<32>) -> Vec<ListingPrice> {
-        env.storage()
-            .persistent()
-            .get(&DataKey::PriceHistory(invoice_id))
-            .unwrap_or(Vec::new(&env))
-    }
-
-    /// Return annualized implied yield in basis points using the latest ask,
-    /// face value, and remaining tenor supplied by the caller.
-    pub fn get_implied_yield(
-        _env: Env,
-        ask_price: i128,
-        face_value: i128,
-        remaining_seconds: u64,
-    ) -> Result<i128, Error> {
-        if ask_price <= 0 || face_value <= 0 || remaining_seconds == 0 {
-            return Err(Error::InvalidRate);
-        }
-        let profit = face_value
-            .checked_sub(ask_price)
-            .ok_or(Error::InvalidRate)?;
-        Ok(profit
-            .checked_mul(10_000)
-            .and_then(|v| v.checked_mul(365 * 24 * 60 * 60))
-            .and_then(|v| v.checked_div(ask_price))
-            .and_then(|v| v.checked_div(remaining_seconds as i128))
-            .ok_or(Error::InvalidRate)?)
-    }
 }
 
 #[cfg(test)]
@@ -162,6 +100,7 @@ mod tests {
     #[test]
     fn admin_updates_invoice_rate() {
         let env = Env::default();
+        env.mock_all_auths();
         let contract = env.register(InterestRateOracle, ());
         let client = InterestRateOracleClient::new(&env, &contract);
         let admin = Address::generate(&env);
@@ -171,3 +110,12 @@ mod tests {
         assert_eq!(client.get_rate_bps(&invoice), 1_250);
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

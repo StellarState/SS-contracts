@@ -6,6 +6,9 @@
 //! investor to participate in an invoice.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated, unused_variables, unused_mut, dead_code, clippy::too_many_arguments, clippy::needless_borrows_for_generic_args, clippy::len_zero, clippy::collapsible_if, clippy::unnecessary_cast, clippy::implicit_saturating_sub)]
 
 mod errors;
 mod events;
@@ -36,11 +39,7 @@ fn ensure_non_zero_address(env: &Env, address: &Address) -> Result<(), Error> {
 }
 
 /// Return a copy of `index` without `invoice_id` (order preserved).
-fn without_invoice(
-    env: &Env,
-    index: &Vec<BytesN<32>>,
-    invoice_id: &BytesN<32>,
-) -> Vec<BytesN<32>> {
+fn without_invoice(env: &Env, index: &Vec<BytesN<32>>, invoice_id: &BytesN<32>) -> Vec<BytesN<32>> {
     let mut out = Vec::new(env);
     for entry in index.iter() {
         if entry != *invoice_id {
@@ -123,10 +122,7 @@ impl InvoiceRegistry {
     }
 
     /// View: return the category and risk tier assigned to an invoice.
-    pub fn get_category(
-        env: Env,
-        invoice_id: BytesN<32>,
-    ) -> Result<CategoryAssignment, Error> {
+    pub fn get_category(env: Env, invoice_id: BytesN<32>) -> Result<CategoryAssignment, Error> {
         storage::get_assignment(&env, &invoice_id).ok_or(Error::NotRegistered)
     }
 
@@ -150,13 +146,62 @@ impl InvoiceRegistry {
         }
         admin.require_auth();
 
-        let assignment =
-            storage::get_assignment(&env, &invoice_id).ok_or(Error::NotRegistered)?;
+        let assignment = storage::get_assignment(&env, &invoice_id).ok_or(Error::NotRegistered)?;
         let index = storage::get_index(&env, assignment.category);
         let trimmed = without_invoice(&env, &index, &invoice_id);
         storage::set_index(&env, assignment.category, &trimmed);
         storage::remove_assignment(&env, &invoice_id);
         Ok(())
+    }
+
+    /// Admin-only: bind the contract (e.g. the fraud registry) allowed to flag
+    /// invoices as under review.
+    pub fn set_review_authority(env: Env, admin: Address, authority: Address) -> Result<(), Error> {
+        let stored_admin = storage::get_admin(&env).ok_or(Error::NotInit)?;
+        if admin != stored_admin {
+            return Err(Error::Unauthorized);
+        }
+        ensure_non_zero_address(&env, &authority)?;
+        admin.require_auth();
+        storage::set_review_authority(&env, &authority);
+        Ok(())
+    }
+
+    /// Review-authority-only: flag an invoice as under review.
+    pub fn mark_under_review(
+        env: Env,
+        caller: Address,
+        invoice_id: BytesN<32>,
+    ) -> Result<(), Error> {
+        storage::get_admin(&env).ok_or(Error::NotInit)?;
+        if storage::get_review_authority(&env) != Some(caller.clone()) {
+            return Err(Error::Unauthorized);
+        }
+        caller.require_auth();
+        storage::set_under_review(&env, &invoice_id, true);
+        events::invoice_under_review(&env, &invoice_id, &caller);
+        Ok(())
+    }
+
+    /// Admin-only: clear an invoice's under-review flag.
+    pub fn clear_under_review(
+        env: Env,
+        admin: Address,
+        invoice_id: BytesN<32>,
+    ) -> Result<(), Error> {
+        let stored_admin = storage::get_admin(&env).ok_or(Error::NotInit)?;
+        if admin != stored_admin {
+            return Err(Error::Unauthorized);
+        }
+        admin.require_auth();
+        storage::set_under_review(&env, &invoice_id, false);
+        events::invoice_review_cleared(&env, &invoice_id);
+        Ok(())
+    }
+
+    /// View: whether an invoice is flagged as under review.
+    pub fn is_under_review(env: Env, invoice_id: BytesN<32>) -> bool {
+        storage::is_under_review(&env, &invoice_id)
     }
 
     /// View: return the current admin.
@@ -167,3 +212,12 @@ impl InvoiceRegistry {
 
 #[cfg(test)]
 mod test;
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

@@ -1,11 +1,14 @@
 //! Storage helpers: instance for config, persistent for escrow data, invoice records, and positions.
 
-use soroban_sdk::{Address, BytesN, Env, Symbol};
+use soroban_sdk::{Address, BytesN, Env, Symbol, Vec};
 
 use crate::types::{
     CategoryFeeSchedule, Config, DisputeData, EmergencyApprovals, EscrowData, InstallmentMilestone,
-    InvoiceCategory, InvoiceData, MultiSigConfig, SettlementProposal, StorageKey,
+    InstallmentPenaltyPolicy, InvestmentRecord, InvoiceCategory, InvoiceData, MultiSigConfig,
+    PenaltyAccrualState, SettlementProposal,
 };
+
+pub use crate::types::StorageKey;
 
 /// Ledgers below which a persistent entry's TTL is extended (~7 days at 5s/ledger).
 pub const TTL_THRESHOLD: u32 = 120_960;
@@ -14,16 +17,20 @@ pub const MIN_TTL_EXTEND: u32 = 1_036_800;
 
 /// Extend the TTL of any persistent storage entry to at least 60 days in ledger units.
 pub fn bump_persistent(env: &Env, key: &StorageKey) {
-    env.storage()
-        .persistent()
-        .extend_ttl(key, TTL_THRESHOLD, MIN_TTL_EXTEND);
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
 }
 
 /// Load contract config from instance storage, bumping instance TTL.
 pub fn get_config(env: &Env) -> Option<Config> {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    if env.storage().instance().has(&StorageKey::Config) {
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
     env.storage().instance().get(&StorageKey::Config)
 }
 
@@ -49,6 +56,7 @@ pub fn get_escrow(env: &Env, inv_id: Symbol) -> Option<EscrowData> {
 
 /// Save escrow data for an invoice to persistent storage, extending its TTL.
 pub fn set_escrow(env: &Env, inv_id: Symbol, data: &EscrowData) {
+    crate::collateral::sync_escrow(env, data).unwrap_or_else(|error| env.panic_with_error(error));
     let key = StorageKey::Escrow(inv_id.clone());
     env.storage().persistent().set(&key, data);
     bump_persistent(env, &key);
@@ -141,15 +149,18 @@ pub fn set_whitelisted(env: &Env, buyer: &Address, allowed: bool) {
 use crate::types::FundingInvoice;
 
 pub fn get_invoice(env: &soroban_sdk::Env, invoice_id: BytesN<32>) -> Option<FundingInvoice> {
-    env.storage()
-        .persistent()
-        .get(&StorageKey::Invoice(invoice_id))
+    let key = StorageKey::Invoice(invoice_id);
+    let invoice = env.storage().persistent().get(&key);
+    if invoice.is_some() {
+        bump_persistent(env, &key);
+    }
+    invoice
 }
 
 pub fn set_invoice(env: &soroban_sdk::Env, invoice_id: BytesN<32>, invoice: &FundingInvoice) {
-    env.storage()
-        .persistent()
-        .set(&StorageKey::Invoice(invoice_id), invoice);
+    let key = StorageKey::Invoice(invoice_id);
+    env.storage().persistent().set(&key, invoice);
+    bump_persistent(env, &key);
 }
 
 pub fn has_invoice(env: &soroban_sdk::Env, invoice_id: BytesN<32>) -> bool {
@@ -160,9 +171,11 @@ pub fn has_invoice(env: &soroban_sdk::Env, invoice_id: BytesN<32>) -> bool {
 
 /// Load the emergency multi-sig admin configuration.
 pub fn get_emergency_config(env: &Env) -> Option<MultiSigConfig> {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    if env.storage().instance().has(&StorageKey::EmergencyConfig) {
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
     env.storage().instance().get(&StorageKey::EmergencyConfig)
 }
 
@@ -338,21 +351,6 @@ pub fn set_dispute(env: &Env, inv_id: &Symbol, data: &DisputeData) {
     bump_persistent(env, &key);
 }
 
-pub fn get_manifest(env: &Env, invoice_id: &BytesN<32>) -> Option<crate::types::DocumentManifest> {
-    let key = StorageKey::Manifest(invoice_id.clone());
-    let value = env.storage().persistent().get(&key);
-    if value.is_some() {
-        bump_persistent(env, &key);
-    }
-    value
-}
-
-pub fn set_manifest(env: &Env, invoice_id: &BytesN<32>, manifest: &crate::types::DocumentManifest) {
-    let key = StorageKey::Manifest(invoice_id.clone());
-    env.storage().persistent().set(&key, manifest);
-    bump_persistent(env, &key);
-}
-
 /// Load the installment repayment milestone schedule for an invoice, if one
 /// has been configured. Extends the entry's TTL on every access.
 pub fn get_installment_schedule(
@@ -385,6 +383,59 @@ pub fn remove_installment_schedule(env: &Env, inv_id: &Symbol) {
         .remove(&StorageKey::InstallmentSchedule(inv_id.clone()));
 }
 
+// ── Issue #822: missed-installment penalty accrual ───────────────────────────
+
+/// Load the installment penalty accrual policy, if configured.
+pub fn get_installment_penalty_policy(env: &Env) -> Option<InstallmentPenaltyPolicy> {
+    if env
+        .storage()
+        .instance()
+        .has(&StorageKey::InstallmentPenaltyPolicy)
+    {
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, MIN_TTL_EXTEND);
+    }
+    env.storage()
+        .instance()
+        .get(&StorageKey::InstallmentPenaltyPolicy)
+}
+
+/// Set (`Some`) or clear (`None`) the installment penalty accrual policy.
+pub fn set_installment_penalty_policy(env: &Env, policy: Option<InstallmentPenaltyPolicy>) {
+    let key = StorageKey::InstallmentPenaltyPolicy;
+    match policy {
+        Some(p) => env.storage().instance().set(&key, &p),
+        None => env.storage().instance().remove(&key),
+    }
+}
+
+/// Load the penalty accrual checkpoint for one installment, if any.
+pub fn get_penalty_accrual(
+    env: &Env,
+    inv_id: &Symbol,
+    installment_index: u32,
+) -> Option<PenaltyAccrualState> {
+    let key = StorageKey::PenaltyAccrual(inv_id.clone(), installment_index);
+    let data = env.storage().persistent().get(&key);
+    if data.is_some() {
+        bump_persistent(env, &key);
+    }
+    data
+}
+
+/// Save the penalty accrual checkpoint for one installment.
+pub fn set_penalty_accrual(
+    env: &Env,
+    inv_id: &Symbol,
+    installment_index: u32,
+    state: &PenaltyAccrualState,
+) {
+    let key = StorageKey::PenaltyAccrual(inv_id.clone(), installment_index);
+    env.storage().persistent().set(&key, state);
+    bump_persistent(env, &key);
+}
+
 /// Count unique investors recorded for a registered invoice.
 pub fn get_investor_count(env: &Env, inv_id: &BytesN<32>) -> u32 {
     let key = StorageKey::InvestorCount(inv_id.clone());
@@ -414,6 +465,78 @@ pub fn set_max_investors(env: &Env, count: u32) {
     env.storage()
         .instance()
         .set(&StorageKey::MaxInvestors, &count);
+}
+
+/// Get the configured FX oracle contract, if any.
+pub fn get_fx_oracle(env: &Env) -> Option<Address> {
+    env.storage().instance().get(&StorageKey::FxOracle)
+}
+
+/// Set the FX oracle contract.
+pub fn set_fx_oracle(env: &Env, oracle: &Address) {
+    env.storage().instance().set(&StorageKey::FxOracle, oracle);
+}
+
+/// Get the payment token configured for a supported investment currency.
+pub fn get_currency_token(env: &Env, currency: &Symbol) -> Option<Address> {
+    env.storage()
+        .instance()
+        .get(&StorageKey::Currency(currency.clone()))
+}
+
+/// Set (`Some`) or remove (`None`) the payment token for an investment currency.
+pub fn set_currency_token(env: &Env, currency: &Symbol, token: Option<&Address>) {
+    let key = StorageKey::Currency(currency.clone());
+    match token {
+        Some(token) => env.storage().instance().set(&key, token),
+        None => env.storage().instance().remove(&key),
+    }
+}
+
+/// Get the configured maximum FX quote age (seconds) for a currency.
+pub fn get_currency_max_age(env: &Env, currency: &Symbol) -> Option<u64> {
+    env.storage()
+        .instance()
+        .get(&StorageKey::CurrencyMaxAge(currency.clone()))
+}
+
+/// Set the maximum FX quote age (seconds) for a currency.
+pub fn set_currency_max_age(env: &Env, currency: &Symbol, max_age_secs: u64) {
+    env.storage()
+        .instance()
+        .set(&StorageKey::CurrencyMaxAge(currency.clone()), &max_age_secs);
+}
+
+/// Get the multi-currency investment records for (invoice_id, investor).
+pub fn get_investment_records(
+    env: &Env,
+    inv_id: &BytesN<32>,
+    investor: &Address,
+) -> Vec<InvestmentRecord> {
+    let key = StorageKey::InvestRecords(inv_id.clone(), investor.clone());
+    let records = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or_else(|| Vec::new(env));
+    if env.storage().persistent().has(&key) {
+        bump_persistent(env, &key);
+    }
+    records
+}
+
+/// Append a multi-currency investment record for (invoice_id, investor).
+pub fn add_investment_record(
+    env: &Env,
+    inv_id: &BytesN<32>,
+    investor: &Address,
+    record: &InvestmentRecord,
+) {
+    let key = StorageKey::InvestRecords(inv_id.clone(), investor.clone());
+    let mut records = get_investment_records(env, inv_id, investor);
+    records.push_back(record.clone());
+    env.storage().persistent().set(&key, &records);
+    bump_persistent(env, &key);
 }
 
 // ── Issue #443: Pending param change storage ─────────────────────────────────

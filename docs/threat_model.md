@@ -63,3 +63,70 @@ This document formalizes the threat model, attack surface enumeration, and audit
 - Error catalog: [`docs/error_catalog.md`](error_catalog.md)
 - State machine spec: [`docs/state-machine.md`](state-machine.md)
 - Upgrade protocol: [`docs/upgrades.md`](upgrades.md)
+
+---
+
+## 5. Fund-holding contract inventory
+
+Contracts that hold, move or authorize tokens, found by their use of the token
+client. Roles are the privileged addresses kept in storage. No exploit detail is
+published here: report vulnerabilities privately to the maintainers (a GitHub
+private security advisory), not in a public issue or pull request.
+
+Trust assumptions that apply to every entry:
+
+- The payment token is a well-behaved SEP-41 token chosen by the admin at
+  initialization.
+- The admin (and any operator) is trusted to configure the contract, not to take
+  user funds; admin keys should be a multisig.
+- Cross-contract addresses (escrow, distributor, treasury) are set by the admin
+  and trusted to call back honestly.
+
+| Contract | Moves funds | Privileged roles | Depends on | Tests |
+| --- | --- | --- | --- | --- |
+| `auto-invest` | yes | Admin, Operator | - | [tests](../contracts/auto-invest/src/test.rs) |
+| `batch-settlement` | yes | Admin, Operator | - | [tests](../contracts/batch-settlement/src/test.rs) |
+| `bulk-listing` | yes | FeeRecipient | - | [tests](../contracts/bulk-listing/src/test.rs) |
+| `collateral` | yes | Admin | - | follow-up: add tests |
+| `dividend-reinvestment` | yes | Admin | - | follow-up: add tests |
+| `early-repayment` | yes | Admin | - | follow-up: add tests |
+| `escape-hatch` | yes | Admin | - | [tests](../contracts/escape-hatch/src/test.rs) |
+| `exit-fee-schedule` | yes | none stored | - | [tests](../contracts/exit-fee-schedule/src/test.rs) |
+| `fee-treasury` | yes | Admin | - | [tests](../contracts/fee-treasury/src/test.rs) |
+| `grace-interest` | yes | Admin | - | [tests](../contracts/grace-interest/src/test.rs) |
+| `invoice-co-investment-pool` | yes | Admin, Escrow | - | [tests](../contracts/invoice-co-investment-pool/src/test.rs) |
+| `invoice-co-investment` | yes | none stored | - | [tests](../contracts/invoice-co-investment/src/test.rs) |
+| `invoice-escrow` | yes | Admin, Escrow | invoice-token, payment-distributor | [tests](../contracts/invoice-escrow/src/test.rs) |
+| `invoice-insurance` | yes | Admin | - | [tests](../contracts/invoice-insurance/src/test.rs) |
+| `invoice-milestone` | yes | Admin | - | [tests](../contracts/invoice-milestone/src/test.rs) |
+| `invoice-pool` | yes | Admin | - | [tests](../contracts/invoice-pool/src/test.rs) |
+| `invoice-refund` | yes | none stored | - | [tests](../contracts/invoice-refund/src/test.rs) |
+| `invoice-settlement` | yes | Admin, Treasury | - | [tests](../contracts/invoice-settlement/src/test.rs) |
+| `invoice-snapshot` | yes | Admin | - | [tests](../contracts/invoice-snapshot/src/test.rs) |
+| `invoice-token` | ledger only | none stored | - | [tests](../contracts/invoice-token/src/test.rs) |
+| `onboarding-bonus` | yes | Admin, Escrow | - | [tests](../contracts/onboarding-bonus/src/test.rs) |
+| `operator-approvals` | yes | Admin | - | [tests](../contracts/operator-approvals/src/test.rs) |
+| `order-book` | yes | Admin | - | [tests](../contracts/order-book/src/test.rs) |
+| `partial-settlement` | yes | Admin | - | [tests](../contracts/partial-settlement/src/test.rs) |
+| `payment-distributor` | yes | Admin, Escrow, FeeRecipient | invoice-escrow, invoice-token | [tests](../contracts/payment-distributor/src/test.rs) |
+| `rate-auction` | yes | Admin | - | [tests](../contracts/rate-auction/src/test.rs) |
+| `secondary-fee` | yes | Admin, Treasury | - | [tests](../contracts/secondary-fee/src/test.rs) |
+| `secondary-market` | yes | Admin | - | [tests](../contracts/secondary-market/src/test.rs) |
+| `staking-rewards` | yes | Admin | - | [tests](../contracts/staking-rewards/src/test.rs) |
+| `underwriter-staking` | yes | none stored | - | [tests](../contracts/underwriter-staking/src/test.rs) |
+| `yield-booster` | yes | Admin | - | [tests](../contracts/yield-booster/src/test.rs) |
+| `yield-vesting` | yes | Admin | - | [tests](../contracts/yield-vesting/src/test.rs) |
+
+## 6. Invariants
+
+| ID | Invariant | Evidence |
+| --- | --- | --- |
+| I1 | Only the stored role can call a privileged entrypoint. | Authorization tests in each contract's test module (table above); [institutional controls](../contracts/invoice-escrow/tests/institutional_controls.rs). |
+| I2 | A contract never pays out more than it recorded as received for that purpose (checked arithmetic, no silent overflow). | [refund fuzz test](../contracts/invoice-escrow/tests/fuzz_refund.rs), [thresholds](../contracts/invoice-escrow/tests/thresholds.rs); other contracts: follow-up, one conservation test per contract. |
+| I3 | A settled, refunded or cancelled item cannot pay out a second time. | Per-contract tests of the `AlreadySettled`/`AlreadyRefunded` style errors; contracts marked "follow-up" above. |
+| I4 | While paused or locked, funds do not move. | [escrow pause tests](../contracts/invoice-escrow/src/test.rs); other pausable contracts: follow-up. |
+
+## 7. Keeping this file current
+
+Any pull request that changes who can move funds, adds a fund-holding contract or
+changes an invariant must update this file; the pull request template asks for it.

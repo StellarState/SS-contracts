@@ -1,0 +1,16 @@
+[package]
+name = "collateral"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "StellarSettle issuer performance bond collateral contract"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+ss-common = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

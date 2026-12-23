@@ -1,6 +1,6 @@
 use soroban_sdk::{Address, Env, Symbol, Vec};
 
-use crate::types::{DistributionState, FeeTier, StorageKey};
+use crate::types::{DistributionState, FeePromotion, FeeTier, StorageKey};
 
 /// Ledgers below which a `Distribution` persistent entry's TTL is extended
 /// (~7 days at 5s/ledger). Issue #128.
@@ -143,6 +143,17 @@ pub fn set_fee_tiers(env: &Env, tiers: &Vec<FeeTier>) {
     env.storage().instance().set(&StorageKey::FeeTiers, tiers);
 }
 
+pub fn get_fee_promotion(env: &Env) -> Option<FeePromotion> {
+    env.storage().instance().get(&StorageKey::FeePromotion)
+}
+
+pub fn set_fee_promotion(env: &Env, promotion: &Option<FeePromotion>) {
+    match promotion {
+        Some(p) => env.storage().instance().set(&StorageKey::FeePromotion, p),
+        None => env.storage().instance().remove(&StorageKey::FeePromotion),
+    }
+}
+
 pub fn get_investor_bonus_bps(env: &Env) -> u32 {
     env.storage()
         .instance()
@@ -154,4 +165,106 @@ pub fn set_investor_bonus_bps(env: &Env, bonus_bps: u32) {
     env.storage()
         .instance()
         .set(&StorageKey::InvestorBonusBps, &bonus_bps);
+}
+
+/// Attributed reserves (Issue #702).
+///
+/// `TokenReserved` is the part of the contract's balance of a token that is
+/// earmarked for pending invoice payouts; `InvoiceReserve` is each invoice's
+/// share of it. Unreserved balance is the only part that may be refunded as
+/// surplus or swept as dust.
+pub fn get_token_reserved(env: &Env, token: &Address) -> i128 {
+    env.storage()
+        .persistent()
+        .get(&StorageKey::TokenReserved(token.clone()))
+        .unwrap_or(0)
+}
+
+pub fn get_invoice_reserve(
+    env: &Env,
+    escrow: &Address,
+    token: &Address,
+    invoice_id: &Symbol,
+) -> i128 {
+    env.storage()
+        .persistent()
+        .get(&StorageKey::InvoiceReserve(
+            escrow.clone(),
+            token.clone(),
+            invoice_id.clone(),
+        ))
+        .unwrap_or(0)
+}
+
+fn set_reserves(
+    env: &Env,
+    escrow: &Address,
+    token: &Address,
+    invoice_id: &Symbol,
+    invoice_reserve: i128,
+    token_reserved: i128,
+) {
+    let invoice_key = StorageKey::InvoiceReserve(escrow.clone(), token.clone(), invoice_id.clone());
+    let token_key = StorageKey::TokenReserved(token.clone());
+    env.storage()
+        .persistent()
+        .set(&invoice_key, &invoice_reserve);
+    env.storage().persistent().set(&token_key, &token_reserved);
+    env.storage()
+        .persistent()
+        .extend_ttl(&invoice_key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    env.storage()
+        .persistent()
+        .extend_ttl(&token_key, TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+/// Earmark `amount` of `token` for one invoice.
+pub fn add_invoice_reserve(
+    env: &Env,
+    escrow: &Address,
+    token: &Address,
+    invoice_id: &Symbol,
+    amount: i128,
+) -> Option<()> {
+    let invoice_reserve =
+        get_invoice_reserve(env, escrow, token, invoice_id).checked_add(amount)?;
+    let token_reserved = get_token_reserved(env, token).checked_add(amount)?;
+    set_reserves(
+        env,
+        escrow,
+        token,
+        invoice_id,
+        invoice_reserve,
+        token_reserved,
+    );
+    Some(())
+}
+
+/// Release up to `amount` of an invoice's reserve (never below zero) and
+/// return how much was released.
+pub fn release_invoice_reserve(
+    env: &Env,
+    escrow: &Address,
+    token: &Address,
+    invoice_id: &Symbol,
+    amount: i128,
+) -> i128 {
+    let invoice_reserve = get_invoice_reserve(env, escrow, token, invoice_id);
+    let released = if amount < invoice_reserve {
+        amount
+    } else {
+        invoice_reserve
+    };
+    if released > 0 {
+        let token_reserved = get_token_reserved(env, token);
+        set_reserves(
+            env,
+            escrow,
+            token,
+            invoice_id,
+            invoice_reserve - released,
+            token_reserved - released,
+        );
+    }
+    released
 }

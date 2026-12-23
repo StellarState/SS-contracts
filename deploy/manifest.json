@@ -1,0 +1,58 @@
+{
+  "description": "Deployable contracts, their initialization arguments and dependencies. Values starting with $ come from the environment, values starting with @ are the deployed address of another contract.",
+  "contracts": [
+    {
+      "name": "invoice-escrow",
+      "wasm": "invoice_escrow",
+      "init": {
+        "args": {
+          "admin": "$ADMIN_PUBLIC_KEY",
+          "platform_fee_bps": "$PLATFORM_FEE_BPS"
+        }
+      }
+    },
+    {
+      "name": "payment-distributor",
+      "wasm": "payment_distributor",
+      "init": {
+        "args": {
+          "admin": "$ADMIN_PUBLIC_KEY"
+        }
+      }
+    },
+    {
+      "name": "invoice-token",
+      "wasm": "invoice_token",
+      "depends_on": ["invoice-escrow"],
+      "init": {
+        "args": {
+          "admin": "$ADMIN_PUBLIC_KEY",
+          "name": "$INVOICE_TOKEN_NAME",
+          "symbol": "$INVOICE_TOKEN_SYMBOL",
+          "decimals": "$INVOICE_TOKEN_DECIMALS",
+          "invoice_id": "$INVOICE_TOKEN_INVOICE_ID",
+          "minter": "@invoice-escrow"
+        }
+      }
+    },
+    {
+      "name": "kyc-whitelist",
+      "wasm": "kyc_whitelist",
+      "init": {
+        "args": {
+          "admin": "$ADMIN_PUBLIC_KEY"
+        }
+      }
+    }
+  ],
+  "wiring": [
+    {
+      "contract": "invoice-escrow",
+      "function": "set_payment_distributor",
+      "depends_on": ["payment-distributor"],
+      "args": {
+        "payment_distributor": "@payment-distributor"
+      }
+    }
+  ]
+}

@@ -61,3 +61,10 @@ Seller                Escrow Contract          Investor               Debtor
 - State machine specification: [`docs/state-machine.md`](state-machine.md)
 - Distributor math: [`docs/distributor_guide.md`](distributor_guide.md)
 - Error codes: [`docs/error_catalog.md`](error_catalog.md)
+
+---
+
+## Maturity and hardship extensions
+
+How voted maturity extensions and hardship grace extensions combine, and which
+one takes precedence, is described in [invoice_extensions.md](invoice_extensions.md).

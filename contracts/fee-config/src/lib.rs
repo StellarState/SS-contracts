@@ -4,6 +4,9 @@
 //! settlement fee — with admin update controls and on-chain change history.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated, unused_variables, unused_mut, dead_code, clippy::too_many_arguments, clippy::needless_borrows_for_generic_args, clippy::len_zero, clippy::collapsible_if, clippy::unnecessary_cast, clippy::implicit_saturating_sub)]
 #![allow(clippy::too_many_arguments)]
 
 mod errors;
@@ -27,12 +30,7 @@ pub struct FeeConfig;
 #[contractimpl]
 impl FeeConfig {
     /// Initialize the contract with admin and fee bounds (basis points).
-    pub fn initialize(
-        env: Env,
-        admin: Address,
-        min_bps: u32,
-        max_bps: u32,
-    ) -> Result<(), Error> {
+    pub fn initialize(env: Env, admin: Address, min_bps: u32, max_bps: u32) -> Result<(), Error> {
         if storage::is_initialized(&env) {
             return Err(Error::AlreadyInit);
         }
@@ -55,7 +53,12 @@ impl FeeConfig {
 
     /// Admin-only: set the fee rate for a fee type. Validates the rate is
     /// within the configured [min_bps, max_bps] bounds before storing.
-    pub fn set_fee(env: Env, admin: Address, fee_type: FeeType, rate_bps: u32) -> Result<(), Error> {
+    pub fn set_fee(
+        env: Env,
+        admin: Address,
+        fee_type: FeeType,
+        rate_bps: u32,
+    ) -> Result<(), Error> {
         let config = storage::get_config(&env).ok_or(Error::NotInit)?;
         admin.require_auth();
         if config.admin != admin {
@@ -141,3 +144,12 @@ impl FeeConfig {
         Ok((config.min_bps, config.max_bps))
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

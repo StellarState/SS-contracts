@@ -18,14 +18,6 @@ pub struct SplitAmounts {
 
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct DistributionRecord {
-    pub epoch: u64,
-    pub total_amount: i128,
-    pub timestamp: u64,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StorageKey {
     Admin,
     MarketOperator,
@@ -36,8 +28,4 @@ pub enum StorageKey {
     InvoiceIssuer(BytesN<32>),
     Balance(Address),
     TotalAccumulated(Address),
-    TreasuryBalance,
-    DistributedAmount,
-    DistributionEpoch,
-    Distribution(u64),
 }

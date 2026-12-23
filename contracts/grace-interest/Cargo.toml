@@ -1,0 +1,16 @@
+[package]
+name = "grace-interest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Late payment grace period interest accrual for invoice balances"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+ss-common = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

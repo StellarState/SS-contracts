@@ -4,11 +4,19 @@
 //! and refunds when invoices are not paid by due date.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 #![allow(clippy::too_many_arguments)]
 
 mod buy_limit;
+mod collateral;
+mod custody;
+mod deprecation;
 mod errors;
 mod events;
+mod investor_cap;
+mod math;
 mod storage;
 mod types;
 
@@ -16,20 +24,29 @@ use soroban_sdk::{
     contract, contractimpl, token, Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec,
 };
 
-use types::{MultiSigConfig, SettlementProposal};
+pub use types::MultiSigConfig;
+use types::SettlementProposal;
 
 // EscrowStatus is re-exported publicly; Config, EscrowData, and InvoiceData are crate-private.
+pub use types::AllocationPreview;
+pub use types::AllocationStrategy;
 pub use types::EscrowStatus;
 pub use types::FundingStatus;
 pub use types::InstallmentMilestone;
+pub use types::InstallmentPenaltyPolicy;
+pub use types::InstallmentPenaltyPreview;
 pub use types::InvoiceCategory;
+pub use types::PenaltyAccrualState;
 use types::{
-    CategoryFeeSchedule, Config, EscrowData, FundingInvoice, InstallmentInput, InvoiceData,
-    InvoiceStatus,
+    CategoryFeeSchedule, Config, DisputeData, EscrowData, FundingInvoice, InstallmentInput,
+    InvestmentRecord, InvoiceData, InvoiceStatus,
 };
-pub use types::{DisputeData, DisputeStage, DocumentManifest, ManifestStatus};
+pub use types::{PaymentReceipt, PaymentReceiptPage};
 
+pub use collateral::CollateralStatus;
+pub use custody::CustodyPosition;
 pub use errors::Error;
+pub use investor_cap::InvestorCount;
 
 /// Percentage of the funding target filled, expressed in basis points
 /// (10_000 = 100%). Returns 0 for a non-positive target or raised amount and
@@ -40,6 +57,12 @@ fn percent_filled_bps(raised: i128, target: i128) -> u32 {
     }
     let bps = raised.saturating_mul(10_000) / target;
     core::cmp::min(bps, 10_000) as u32
+}
+
+/// Maximum FX quote age for `currency`: its configured value, else the adapter default.
+fn currency_max_age(env: &Env, currency: &Symbol) -> u64 {
+    storage::get_currency_max_age(env, currency)
+        .unwrap_or(OraclePriceAdapter::DEFAULT_MAX_STALENESS_SECS)
 }
 
 /// Reject the zero address (all-zero 32-byte Ed25519 key) which is never a valid participant.
@@ -75,6 +98,8 @@ const DEFAULT_DISPUTE_TIMEOUT_SECS: u64 = 604_800;
 /// Maximum number of milestones allowed in one installment repayment schedule.
 /// Bounds storage growth and per-payment iteration cost.
 const MAX_INSTALLMENTS: u32 = 64;
+const MAX_PAYMENT_RECEIPTS: u32 = 256;
+const MAX_PAYMENT_RECEIPTS_PAGE_SIZE: u32 = 50;
 
 #[contract]
 pub struct InvoiceEscrow;
@@ -84,34 +109,6 @@ fn ensure_not_paused(config: &Config) -> Result<(), Error> {
         return Err(Error::Paused);
     }
     Ok(())
-}
-
-/// Calculate early repayment yield rebate for investors when invoice is paid before due date.
-/// Rebate is proportional to the time remaining until maturity: fewer days means higher rebate.
-/// Returns the rebate amount to deduct from investor distribution.
-fn calculate_early_repayment_rebate(
-    current_ts: u64,
-    due_dt: u64,
-    funded_dt: u64,
-    investor_amount: i128,
-) -> i128 {
-    if current_ts >= due_dt || funded_dt == 0 {
-        return 0;
-    }
-    let total_loan_period = due_dt.saturating_sub(funded_dt);
-    if total_loan_period == 0 {
-        return 0;
-    }
-    let days_remaining = due_dt.saturating_sub(current_ts);
-    let rebate_bps = days_remaining
-        .saturating_mul(10_000)
-        .checked_div(total_loan_period)
-        .unwrap_or(0) as i128;
-    investor_amount
-        .checked_mul(rebate_bps)
-        .unwrap_or(0)
-        .checked_div(10_000)
-        .unwrap_or(0)
 }
 
 /// Mark every installment milestone whose cumulative target has been reached by
@@ -366,10 +363,24 @@ impl InvoiceEscrow {
         Ok(config.penalty_interest_bps)
     }
 
+    /// View: return deprecation records for all deprecated entrypoints.
+    /// Returns a vector of deprecation metadata including replacement guidance.
+    pub fn get_deprecation_records(env: Env) -> soroban_sdk::Vec<deprecation::DeprecationRecord> {
+        deprecation::all_deprecation_records(&env)
+    }
+
+    /// View: check if a specific method is deprecated.
+    pub fn is_method_deprecated(env: Env, method: Symbol) -> bool {
+        deprecation::is_deprecated(&env, &method)
+    }
+
     /// Create a single-token escrow for legacy callers. Caller (seller) must be authenticated.
     /// face_value: what the debtor owes (amount to be paid at settlement)
     /// purchase_price: what the investor pays (discount applied here)
     /// commitment: immutable on-chain anchor (SHA-256 hash of off-chain invoice data)
+    ///
+    /// **Deprecated since v1.2.0**: Use `create_escrow` with `accepted_tokens` parameter for multi-token support.
+    /// This method will be removed in v2.0.0 (minimum 90-day warning period).
     pub fn create_escrow_legacy(
         env: Env,
         invoice_id: Symbol,
@@ -384,6 +395,10 @@ impl InvoiceEscrow {
         funding_milestone: Option<i128>,
         category: Option<InvoiceCategory>,
     ) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &seller)?;
+        ensure_non_zero_address(&env, &debtor)?;
+        ensure_non_zero_address(&env, &payment_token)?;
+        ensure_non_zero_address(&env, &invoice_token)?;
         seller.require_auth();
         if face_value <= 0 || purchase_price <= 0 {
             return Err(Error::InvalidAmount);
@@ -404,6 +419,7 @@ impl InvoiceEscrow {
         if storage::has_escrow(&env, invoice_id.clone()) {
             return Err(Error::EscrowExists);
         }
+        collateral::ensure_issuance_allowed(&env, &seller)?;
         // Ensure the payment token and invoice token use the same decimals to avoid
         // settlement/rounding mismatches during distribution and fee calculations.
         let inv_decimals: Option<u32> = env
@@ -512,11 +528,15 @@ impl InvoiceEscrow {
         )?;
         let mut data = storage::get_escrow(&env, key.clone()).ok_or(Error::EscrowNotFound)?;
         data.accepted_tokens = accepted_tokens;
+        data.category = category.unwrap_or(InvoiceCategory::Standard);
         storage::set_escrow(&env, key, &data);
         Ok(())
     }
 
     /// Explicitly named alias for clients migrating from the legacy API.
+    ///
+    /// **Deprecated since v1.2.0**: Alias for `create_escrow`; use `create_escrow` directly.
+    /// This method will be removed in v2.0.0 (minimum 90-day warning period).
     pub fn create_escrow_with_tokens(
         env: Env,
         invoice_id: Symbol,
@@ -562,6 +582,7 @@ impl InvoiceEscrow {
     ///
     /// Emits `escrow_refunded` (if partial funds existed) and `escrow_cancelled`.
     pub fn cancel_escrow(env: Env, invoice_id: Symbol, seller: Address) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &seller)?;
         seller.require_auth();
         let config = storage::get_config(&env).ok_or(Error::NotInit)?;
         ensure_not_paused(&config)?;
@@ -587,7 +608,7 @@ impl InvoiceEscrow {
             let funder_opt = data.funder.clone();
 
             if let Some(distributor) = config.payment_distributor.as_ref() {
-                token.transfer(&contract, distributor, &amount_to_refund);
+                collateral::transfer(&env, &token, distributor, &amount_to_refund)?;
                 env.invoke_contract::<()>(
                     distributor,
                     &Symbol::new(&env, DISTRIBUTE_REFUND_FN),
@@ -614,7 +635,7 @@ impl InvoiceEscrow {
             } else if let Some(funder) = &funder_opt {
                 let funder_amt = storage::get_funder_amount(&env, invoice_id.clone(), funder);
                 if funder_amt > 0 {
-                    token.transfer(&contract, funder, &funder_amt);
+                    collateral::transfer(&env, &token, funder, &funder_amt)?;
                 }
             }
 
@@ -655,6 +676,7 @@ impl InvoiceEscrow {
         discount_bps: u32,
         cutoff_date: u64,
     ) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &seller)?;
         seller.require_auth();
         let config = storage::get_config(&env).ok_or(Error::NotInit)?;
         ensure_not_paused(&config)?;
@@ -719,6 +741,7 @@ impl InvoiceEscrow {
         seller: Address,
         schedule: soroban_sdk::Vec<InstallmentInput>,
     ) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &seller)?;
         seller.require_auth();
         let config = storage::get_config(&env).ok_or(Error::NotInit)?;
         ensure_not_paused(&config)?;
@@ -777,12 +800,16 @@ impl InvoiceEscrow {
 
     /// Fund the escrow (investor buys part or all of the invoice at purchase_price).
     /// Transfers `amount` from buyer to this contract. Multiple investors can fund until fully subscribed.
+    ///
+    /// **Deprecated since v1.2.0**: Use `fund_escrow` with `funding_token` parameter to specify the payment token explicitly.
+    /// This method will be removed in v2.0.0 (minimum 90-day warning period).
     pub fn fund_escrow_legacy(
         env: Env,
         invoice_id: Symbol,
         buyer: Address,
         amount: i128,
     ) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &buyer)?;
         buyer.require_auth();
         Self::fund_escrow_core(&env, invoice_id, &buyer, amount)
     }
@@ -795,11 +822,15 @@ impl InvoiceEscrow {
         amount: i128,
         funding_token: Address,
     ) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &buyer)?;
         buyer.require_auth();
         Self::fund_escrow_core_with_token(&env, invoice_id, &buyer, amount, &funding_token)
     }
 
     /// Explicitly named alias for clients migrating from the legacy API.
+    ///
+    /// **Deprecated since v1.2.0**: Alias for `fund_escrow`; use `fund_escrow` directly.
+    /// This method will be removed in v2.0.0 (minimum 90-day warning period).
     pub fn fund_escrow_with_token(
         env: Env,
         invoice_id: Symbol,
@@ -825,6 +856,7 @@ impl InvoiceEscrow {
         nonce: u64,
         expiry: u64,
     ) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &buyer)?;
         buyer.require_auth_for_args((invoice_id.clone(), amount, nonce, expiry).into_val(&env));
 
         let current_ts = env.ledger().timestamp();
@@ -851,6 +883,8 @@ impl InvoiceEscrow {
         buyer: &Address,
         amount: i128,
     ) -> Result<(), Error> {
+        let config = storage::get_config(env).ok_or(Error::NotInit)?;
+        ensure_not_paused(&config)?;
         let data = storage::get_escrow(env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
         Self::fund_escrow_core_with_token(env, invoice_id, buyer, amount, &data.token)
     }
@@ -999,22 +1033,20 @@ impl InvoiceEscrow {
             );
         }
 
-        // Best-effort referral fee accrual: if a referral contract is configured,
-        // notify it of this investment so it can accrue rewards to the buyer's referrer.
-        // Errors from the referral contract are swallowed so a referral misconfiguration
-        // never blocks a legitimate investment.
+        // Referral accounting is best-effort so an unavailable referral contract
+        // cannot block a valid funding transaction.
         if let Some(referral_addr) = config.referral_contract.as_ref() {
-            let _ = env.try_invoke_contract::<(), soroban_sdk::Error>(
-                referral_addr,
-                &Symbol::new(env, "accrue_referral_fee"),
-                soroban_sdk::vec![
-                    env,
-                    contract.to_val(),
-                    invoice_id.into_val(env),
-                    buyer.to_val(),
-                    amount.into_val(env),
-                ],
-            );
+            let effective_fee_bps = storage::get_category_fee(env, data.category)
+                .map(|schedule| schedule.fee_bps)
+                .unwrap_or(config.fee_bps);
+            if let Some(scaled_fee) = amount.checked_mul(i128::from(effective_fee_bps)) {
+                let platform_fee = scaled_fee / i128::from(MAX_BPS);
+                let _ = env.try_invoke_contract::<Option<i128>, soroban_sdk::Error>(
+                    referral_addr,
+                    &Symbol::new(env, "on_first_investment"),
+                    soroban_sdk::vec![env, buyer.to_val(), platform_fee.into_val(env)],
+                );
+            }
         }
 
         Ok(())
@@ -1030,6 +1062,7 @@ impl InvoiceEscrow {
         payer: Address,
         amount: i128,
     ) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &payer)?;
         payer.require_auth();
         if amount <= 0 {
             return Err(Error::InvalidAmount);
@@ -1094,6 +1127,16 @@ impl InvoiceEscrow {
         if amount > remaining {
             return Err(Error::InvalidAmount);
         }
+        let receipt_count_key = types::StorageKey::PaymentReceiptCount(invoice_id.clone());
+        let receipt_count: u32 = env
+            .storage()
+            .persistent()
+            .get(&receipt_count_key)
+            .unwrap_or(0);
+        let receipt_sequence = receipt_count.checked_add(1).ok_or(Error::Overflow)?;
+        if receipt_count >= MAX_PAYMENT_RECEIPTS {
+            return Err(Error::ReceiptLimitReached);
+        }
 
         // Category-specific fee rate overrides the platform default when the
         // admin has configured one via `set_category_fee` (see #377).
@@ -1101,13 +1144,30 @@ impl InvoiceEscrow {
             .map(|s| s.fee_bps)
             .unwrap_or(config.fee_bps);
         let fee_bps = i128::from(effective_fee_bps);
-        // Fee is calculated on the payment amount (not face_value)
+        // Allocate principal by cumulative repayment so integer division dust
+        // is recovered by the final payment.
+        let cumulative_investor_amount = data
+            .paid_amt
+            .checked_add(amount)
+            .and_then(|paid| paid.checked_mul(data.funded_amt))
+            .ok_or(Error::Overflow)?
+            .checked_div(effective_face_value)
+            .ok_or(Error::Overflow)?;
+        let previously_allocated_investor_amount = data
+            .paid_amt
+            .checked_mul(data.funded_amt)
+            .ok_or(Error::Overflow)?
+            .checked_div(effective_face_value)
+            .ok_or(Error::Overflow)?;
+        let investor_amount = cumulative_investor_amount
+            .checked_sub(previously_allocated_investor_amount)
+            .ok_or(Error::Overflow)?;
+        // Fees are charged on the debtor's payment amount.
         let platform_fee = amount
             .checked_mul(fee_bps)
             .ok_or(Error::Overflow)?
             .checked_div(i128::from(MAX_BPS))
             .ok_or(Error::Overflow)?;
-        let investor_amount = amount.checked_sub(platform_fee).ok_or(Error::Overflow)?;
 
         // Calculate penalty interest if payment is late but within grace period
         let mut penalty_interest: i128 = 0;
@@ -1123,6 +1183,8 @@ impl InvoiceEscrow {
             .checked_add(penalty_interest)
             .ok_or(Error::Overflow)?;
         let final_investor_amount = investor_amount
+            .checked_sub(platform_fee)
+            .ok_or(Error::Overflow)?
             .checked_sub(penalty_interest)
             .ok_or(Error::Overflow)?;
 
@@ -1154,11 +1216,28 @@ impl InvoiceEscrow {
         let funder_addr = data.funder.clone().unwrap_or_else(|| data.seller.clone());
 
         if let Some(distributor) = config.payment_distributor.as_ref() {
-            // The distributor must pay seller_amount (== amount) plus investor_amount + total_fee
-            // (== amount), mirroring the direct path below which releases the payer's `amount` to the
-            // seller in addition to paying the investor/admin out of escrow's held funding.
-            let total_to_distributor = amount.checked_add(amount).ok_or(Error::Overflow)?;
-            token.transfer(&contract, distributor, &total_to_distributor);
+            let total_to_distributor = amount
+                .checked_add(final_investor_amount)
+                .and_then(|total| total.checked_add(platform_fee))
+                .ok_or(Error::Overflow)?;
+            if penalty_interest > 0 {
+                collateral::transfer(&env, &token, &config.admin, &penalty_interest)?;
+            }
+            collateral::transfer(&env, &token, distributor, &total_to_distributor)?;
+            let addresses = soroban_sdk::vec![
+                &env,
+                data.token.clone(),
+                data.seller.clone(),
+                funder_addr.clone(),
+                config.admin.clone()
+            ];
+            let amounts = soroban_sdk::vec![
+                &env,
+                data.paid_amt,
+                amount,
+                final_investor_amount,
+                effective_fee_bps as i128,
+            ];
             env.invoke_contract::<()>(
                 distributor,
                 &Symbol::new(&env, DISTRIBUTE_PAYMENT_FN),
@@ -1166,53 +1245,48 @@ impl InvoiceEscrow {
                     &env,
                     contract.to_val(),
                     invoice_id.clone().into_val(&env),
-                    soroban_sdk::vec![
-                        &env,
-                        <Address as IntoVal<Env, soroban_sdk::Val>>::into_val(&data.token, &env),
-                        <Address as IntoVal<Env, soroban_sdk::Val>>::into_val(&data.seller, &env),
-                        <Address as IntoVal<Env, soroban_sdk::Val>>::into_val(&funder_addr, &env),
-                        <Address as IntoVal<Env, soroban_sdk::Val>>::into_val(&config.admin, &env)
-                    ]
-                    .into_val(&env),
-                    soroban_sdk::vec![
-                        &env,
-                        data.paid_amt,
-                        amount,
-                        final_investor_amount,
-                        config.fee_bps as i128,
-                    ]
-                    .into_val(&env),
+                    addresses.into_val(&env),
+                    amounts.into_val(&env),
                     (data.status as u32).into_val(&env)
                 ],
             );
         } else {
             // 2. Platform fee + penalty interest to admin
-            token.transfer(&contract, &config.admin, &total_fee);
+            collateral::transfer(&env, &token, &config.admin, &total_fee)?;
 
-            // 3. Pro-rata investor distribution with early repayment yield rebate
-            if let Some(funder) = &data.funder {
-                if data.funded_amt > 0 && final_investor_amount > 0 {
-                    let funder_amt = storage::get_funder_amount(&env, invoice_id.clone(), funder);
-                    let rebate = calculate_early_repayment_rebate(
-                        current_ts,
-                        data.due_dt,
-                        data.funded_dt,
-                        investor_amount,
-                    );
-                    let net_investor_amount =
-                        investor_amount.checked_sub(rebate).ok_or(Error::Overflow)?;
-                    let pro_rata_share = net_investor_amount
-                        .checked_mul(funder_amt)
-                        .ok_or(Error::Overflow)?
-                        .checked_div(data.funded_amt)
-                        .ok_or(Error::Overflow)?;
-                    if pro_rata_share > 0 {
-                        token.transfer(&contract, funder, &pro_rata_share);
+            // 3. Pro-rata investor distribution
+            if data.funded_amt > 0 && final_investor_amount > 0 {
+                let funder_count = data.funders.len();
+                if funder_count == 0 {
+                    if let Some(funder) = &data.funder {
+                        collateral::transfer(&env, &token, funder, &final_investor_amount)?;
+                    }
+                } else {
+                    let mut distributed = 0i128;
+                    for i in 0..funder_count {
+                        let funder = data.funders.get(i).ok_or(Error::Overflow)?;
+                        let funder_amount =
+                            storage::get_funder_amount(&env, invoice_id.clone(), &funder);
+                        let share = if i + 1 == funder_count {
+                            final_investor_amount
+                                .checked_sub(distributed)
+                                .ok_or(Error::Overflow)?
+                        } else {
+                            final_investor_amount
+                                .checked_mul(funder_amount)
+                                .ok_or(Error::Overflow)?
+                                .checked_div(data.funded_amt)
+                                .ok_or(Error::Overflow)?
+                        };
+                        distributed = distributed.checked_add(share).ok_or(Error::Overflow)?;
+                        if share > 0 {
+                            collateral::transfer(&env, &token, &funder, &share)?;
+                        }
                     }
                 }
             }
             // Seller receives the full payment amount
-            token.transfer(&contract, &data.seller, &amount);
+            collateral::transfer(&env, &token, &data.seller, &amount)?;
         }
 
         if platform_fee > 0 {
@@ -1241,12 +1315,90 @@ impl InvoiceEscrow {
         if data.status == EscrowStatus::Settled {
             events::escrow_status_changed(
                 &env,
-                invoice_id,
+                invoice_id.clone(),
                 EscrowStatus::Settled,
                 env.ledger().timestamp(),
             );
         }
+        let receipt = types::PaymentReceipt {
+            invoice_id: invoice_id.clone(),
+            payer: payer.clone(),
+            amount,
+            ledger_timestamp: current_ts,
+            sequence: receipt_sequence,
+        };
+        let receipt_key = types::StorageKey::PaymentReceipt(invoice_id.clone(), receipt_sequence);
+        env.storage().persistent().set(&receipt_key, &receipt);
+        env.storage()
+            .persistent()
+            .set(&receipt_count_key, &receipt_sequence);
+        storage::bump_persistent(&env, &receipt_key);
+        storage::bump_persistent(&env, &receipt_count_key);
+        events::payment_receipt_created(
+            &env,
+            &invoice_id,
+            &payer,
+            amount,
+            current_ts,
+            receipt_sequence,
+        );
         Ok(())
+    }
+
+    /// Return a bounded page of payment receipts after `cursor` (0 starts at
+    /// the first receipt). Receipt history is capped at 256 entries per invoice.
+    pub fn get_payment_receipts(
+        env: Env,
+        invoice_id: Symbol,
+        cursor: u32,
+        limit: u32,
+    ) -> Result<types::PaymentReceiptPage, Error> {
+        if limit == 0 {
+            return Err(Error::InvalidLimit);
+        }
+        if limit > MAX_PAYMENT_RECEIPTS_PAGE_SIZE {
+            return Err(Error::LimitExceeded);
+        }
+        let count_key = types::StorageKey::PaymentReceiptCount(invoice_id.clone());
+        let total_count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+        if total_count == 0 && !storage::has_escrow(&env, invoice_id.clone()) {
+            return Err(Error::EscrowNotFound);
+        }
+        if cursor > total_count {
+            return Err(Error::InvalidCursor);
+        }
+
+        let end = cursor.saturating_add(limit).min(total_count);
+        let mut receipts = Vec::new(&env);
+        for sequence in (cursor + 1)..=end {
+            let receipt_key = types::StorageKey::PaymentReceipt(invoice_id.clone(), sequence);
+            let receipt = env
+                .storage()
+                .persistent()
+                .get(&receipt_key)
+                .ok_or(Error::EscrowNotFound)?;
+            storage::bump_persistent(&env, &receipt_key);
+            receipts.push_back(receipt);
+        }
+        storage::bump_persistent(&env, &count_key);
+        Ok(types::PaymentReceiptPage {
+            receipts,
+            next_cursor: end,
+            total_count,
+        })
+    }
+
+    /// Return the number of retained payment receipts for an invoice.
+    pub fn get_payment_receipt_count(env: Env, invoice_id: Symbol) -> Result<u32, Error> {
+        let count_key = types::StorageKey::PaymentReceiptCount(invoice_id.clone());
+        let count: u32 = env.storage().persistent().get(&count_key).unwrap_or(0);
+        if count == 0 && !storage::has_escrow(&env, invoice_id) {
+            return Err(Error::EscrowNotFound);
+        }
+        if count > 0 {
+            storage::bump_persistent(&env, &count_key);
+        }
+        Ok(count)
     }
 
     /// Refund the investors if the invoice was not paid by due date. Anyone may call.
@@ -1290,7 +1442,7 @@ impl InvoiceEscrow {
 
         if amount_to_refund > 0 {
             if let Some(distributor) = config.payment_distributor.as_ref() {
-                token.transfer(&contract, distributor, &amount_to_refund);
+                collateral::transfer(&env, &token, distributor, &amount_to_refund)?;
                 env.invoke_contract::<()>(
                     distributor,
                     &Symbol::new(&env, DISTRIBUTE_REFUND_FN),
@@ -1326,7 +1478,7 @@ impl InvoiceEscrow {
                             .checked_div(data.funded_amt)
                             .ok_or(Error::Overflow)?;
                         if pro_rata_refund > 0 {
-                            token.transfer(&contract, funder, &pro_rata_refund);
+                            collateral::transfer(&env, &token, funder, &pro_rata_refund)?;
                         }
                     }
                 }
@@ -1382,88 +1534,12 @@ impl InvoiceEscrow {
                 reason,
                 raised_at,
                 resolved: false,
-                stage: DisputeStage::Raised,
-                proposed_favour: None,
-                appeal_deadline: 0,
-                appellant: None,
-                appeal_deposit: 0,
             },
         );
 
         events::dispute_raised(&env, invoice_id.clone(), &caller, raised_at);
         events::escrow_status_changed(&env, invoice_id, EscrowStatus::Disputed, raised_at);
         Ok(())
-    }
-
-    /// Propose a resolution without moving funds and open an appeal window.
-    pub fn propose_dispute_resolution(
-        env: Env,
-        admin: Address,
-        invoice_id: Symbol,
-        favour: Symbol,
-        appeal_window_secs: u64,
-    ) -> Result<(), Error> {
-        admin.require_auth();
-        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
-        if config.admin != admin {
-            return Err(Error::Unauthorized);
-        }
-        if favour != Symbol::new(&env, "seller") && favour != Symbol::new(&env, "buyer") {
-            return Err(Error::InvalidDisputeOutcome);
-        }
-        let data = storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
-        if data.status != EscrowStatus::Disputed {
-            return Err(Error::NotDisputed);
-        }
-        let mut dispute = storage::get_dispute(&env, &invoice_id).ok_or(Error::NotDisputed)?;
-        if dispute.stage != DisputeStage::Raised || appeal_window_secs == 0 {
-            return Err(Error::InvalidDisputeStage);
-        }
-        dispute.stage = DisputeStage::Proposed;
-        dispute.proposed_favour = Some(favour.clone());
-        dispute.appeal_deadline = env.ledger().timestamp().saturating_add(appeal_window_secs);
-        storage::set_dispute(&env, &invoice_id, &dispute);
-        events::dispute_proposed(&env, invoice_id, favour, dispute.appeal_deadline);
-        Ok(())
-    }
-
-    /// Appeal a proposed resolution by posting a deposit during the window.
-    pub fn appeal_dispute(
-        env: Env,
-        caller: Address,
-        invoice_id: Symbol,
-        deposit: i128,
-    ) -> Result<(), Error> {
-        caller.require_auth();
-        if deposit <= 0 {
-            return Err(Error::InvalidAmount);
-        }
-        let data = storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
-        if caller != data.seller && caller != data.debtor {
-            return Err(Error::Unauthorized);
-        }
-        let mut dispute = storage::get_dispute(&env, &invoice_id).ok_or(Error::NotDisputed)?;
-        if dispute.stage != DisputeStage::Proposed {
-            return Err(Error::InvalidDisputeStage);
-        }
-        if env.ledger().timestamp() > dispute.appeal_deadline {
-            return Err(Error::AppealWindowClosed);
-        }
-        token::Client::new(&env, &data.token).transfer(
-            &caller,
-            &env.current_contract_address(),
-            &deposit,
-        );
-        dispute.stage = DisputeStage::Appealed;
-        dispute.appellant = Some(caller.clone());
-        dispute.appeal_deposit = deposit;
-        storage::set_dispute(&env, &invoice_id, &dispute);
-        events::dispute_escalated(&env, invoice_id, &caller, deposit);
-        Ok(())
-    }
-
-    pub fn get_dispute(env: Env, invoice_id: Symbol) -> Result<DisputeData, Error> {
-        storage::get_dispute(&env, &invoice_id).ok_or(Error::NotDisputed)
     }
 
     /// Admin-only: resolve a `Disputed` escrow in favour of `'seller'` (settles
@@ -1493,11 +1569,6 @@ impl InvoiceEscrow {
         if dispute.resolved {
             return Err(Error::AlreadyResolved);
         }
-        if dispute.stage == DisputeStage::Proposed
-            && env.ledger().timestamp() <= dispute.appeal_deadline
-        {
-            return Err(Error::AppealWindowOpen);
-        }
 
         let now = env.ledger().timestamp();
         let timed_out = now
@@ -1517,7 +1588,7 @@ impl InvoiceEscrow {
 
         if settle_to_seller {
             if held_amount > 0 {
-                token.transfer(&contract, &data.seller, &held_amount);
+                collateral::transfer(&env, &token, &data.seller, &held_amount)?;
             }
             data.status = EscrowStatus::Settled;
         } else {
@@ -1532,31 +1603,16 @@ impl InvoiceEscrow {
                             .checked_div(data.funded_amt)
                             .ok_or(Error::Overflow)?;
                         if pro_rata_refund > 0 {
-                            token.transfer(&contract, &funder, &pro_rata_refund);
+                            collateral::transfer(&env, &token, &funder, &pro_rata_refund)?;
                         }
                     }
                 }
             }
             data.status = EscrowStatus::Refunded;
         }
-        if let Some(appellant) = dispute.appellant.clone() {
-            if dispute.appeal_deposit > 0 {
-                let appellant_won = (appellant == data.seller && settle_to_seller)
-                    || (appellant == data.debtor && !settle_to_seller);
-                let recipient = if appellant_won {
-                    appellant
-                } else if appellant == data.seller {
-                    data.debtor.clone()
-                } else {
-                    data.seller.clone()
-                };
-                token.transfer(&contract, &recipient, &dispute.appeal_deposit);
-            }
-        }
         storage::set_escrow(&env, invoice_id.clone(), &data);
 
         dispute.resolved = true;
-        dispute.stage = DisputeStage::Finalized;
         storage::set_dispute(&env, &invoice_id, &dispute);
         if settle_to_seller {
             advance_installment_schedule(&env, &invoice_id, data.paid_amt, true);
@@ -1575,7 +1631,6 @@ impl InvoiceEscrow {
             Symbol::new(&env, "buyer")
         };
         events::dispute_resolved(&env, invoice_id.clone(), resolved_favour, timed_out);
-        events::dispute_finalized(&env, invoice_id.clone(), settle_to_seller);
         events::escrow_status_changed(&env, invoice_id, data.status, now);
         Ok(())
     }
@@ -1597,6 +1652,7 @@ impl InvoiceEscrow {
 
     /// Set the payment distributor used for settlement/refund fan-out. Admin only.
     pub fn set_payment_distributor(env: Env, payment_distributor: Address) -> Result<(), Error> {
+        ensure_non_zero_address(&env, &payment_distributor)?;
         let mut config = storage::get_config(&env).ok_or(Error::NotInit)?;
         let admin = config.admin.clone();
         admin.require_auth();
@@ -1693,6 +1749,217 @@ impl InvoiceEscrow {
         Ok(None)
     }
 
+    /// Admin-only: configure (#822) or clear (`None`) the missed-installment
+    /// penalty accrual policy. When no policy is set, accrual is disabled.
+    pub fn set_installment_penalty_policy(
+        env: Env,
+        admin: Address,
+        policy: Option<InstallmentPenaltyPolicy>,
+    ) -> Result<(), Error> {
+        admin.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if config.admin != admin {
+            return Err(Error::Unauthorized);
+        }
+        if let Some(p) = policy {
+            if p.interval_ledgers == 0 || p.penalty_bps > MAX_BPS || p.max_penalty_bps > MAX_BPS {
+                return Err(Error::InvalidPenaltyConfig);
+            }
+        }
+        storage::set_installment_penalty_policy(&env, policy);
+        Ok(())
+    }
+
+    /// View: the configured missed-installment penalty accrual policy.
+    pub fn get_installment_penalty_policy(
+        env: Env,
+    ) -> Result<Option<InstallmentPenaltyPolicy>, Error> {
+        storage::get_config(&env).ok_or(Error::NotInit)?;
+        Ok(storage::get_installment_penalty_policy(&env))
+    }
+
+    /// Accrue missed-installment penalties at exact ledger checkpoints (#822).
+    ///
+    /// For every unsettled milestone whose `due_ts` has passed while the
+    /// escrow is `Funded` or `Disputed`, the contract charges
+    /// `penalty_bps` of the installment amount once per complete interval of
+    /// `interval_ledgers` ledgers, capped at `max_penalty_bps` of the
+    /// installment amount. Each installment keeps a checkpoint
+    /// (`PenaltyAccrualState`) recording the anchor ledger, the number of
+    /// intervals already charged and the ledger of the last accrual, so a
+    /// complete missed interval is only ever charged once.
+    ///
+    /// Permissionless: the accrual is deterministic bookkeeping and emits
+    /// `penalty_accrued` per installment that gained penalty. Returns the
+    /// total penalty accrued by this call.
+    pub fn accrue_installment_penalties(env: Env, invoice_id: Symbol) -> Result<i128, Error> {
+        storage::get_config(&env).ok_or(Error::NotInit)?;
+        let Some(policy) = storage::get_installment_penalty_policy(&env) else {
+            return Ok(0);
+        };
+        let data = storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        match data.status {
+            EscrowStatus::Funded | EscrowStatus::Disputed => {}
+            _ => return Ok(0),
+        }
+        let Some(schedule) = storage::get_installment_schedule(&env, &invoice_id) else {
+            return Ok(0);
+        };
+
+        let now_ts = env.ledger().timestamp();
+        let current_ledger = env.ledger().sequence();
+        let mut total_accrued: i128 = 0;
+        let mut prev_cumulative: i128 = 0;
+
+        for milestone in schedule.iter() {
+            let installment_amount = milestone
+                .cumulative_amount
+                .checked_sub(prev_cumulative)
+                .ok_or(Error::Overflow)?;
+            prev_cumulative = milestone.cumulative_amount;
+            if milestone.settled || now_ts <= milestone.due_ts {
+                continue;
+            }
+
+            let mut state = storage::get_penalty_accrual(&env, &invoice_id, milestone.index)
+                .unwrap_or(PenaltyAccrualState {
+                    anchor_ledger: current_ledger,
+                    intervals_accrued: 0,
+                    accrued_amount: 0,
+                    last_accrual_ledger: current_ledger,
+                });
+
+            let complete =
+                current_ledger.saturating_sub(state.anchor_ledger) / policy.interval_ledgers;
+            let pending = complete.saturating_sub(state.intervals_accrued);
+
+            let mut amount: i128 = 0;
+            if pending > 0 {
+                let per_interval = installment_amount
+                    .checked_mul(i128::from(policy.penalty_bps))
+                    .ok_or(Error::Overflow)?
+                    / i128::from(MAX_BPS);
+                amount = per_interval
+                    .checked_mul(i128::from(pending))
+                    .ok_or(Error::Overflow)?;
+                // Cap policy: total accrued penalty per installment may not
+                // exceed `max_penalty_bps` of the installment amount.
+                let max_total = installment_amount
+                    .checked_mul(i128::from(policy.max_penalty_bps))
+                    .ok_or(Error::Overflow)?
+                    / i128::from(MAX_BPS);
+                let room = max_total.saturating_sub(state.accrued_amount);
+                if amount > room {
+                    amount = room.max(0);
+                }
+                total_accrued = total_accrued.checked_add(amount).ok_or(Error::Overflow)?;
+                state.accrued_amount = state
+                    .accrued_amount
+                    .checked_add(amount)
+                    .ok_or(Error::Overflow)?;
+            }
+
+            if amount > 0 {
+                events::penalty_accrued(
+                    &env,
+                    invoice_id.clone(),
+                    milestone.index,
+                    state.intervals_accrued,
+                    complete,
+                    amount,
+                    current_ledger,
+                );
+            }
+            state.intervals_accrued = complete;
+            state.last_accrual_ledger = current_ledger;
+            storage::set_penalty_accrual(&env, &invoice_id, milestone.index, &state);
+        }
+
+        Ok(total_accrued)
+    }
+
+    /// View: preview the accrued penalty for one installment through a target
+    /// ledger (#822). Read-only; does not write checkpoints.
+    pub fn preview_installment_penalty(
+        env: Env,
+        invoice_id: Symbol,
+        installment_index: u32,
+        target_ledger: u32,
+    ) -> Result<InstallmentPenaltyPreview, Error> {
+        storage::get_config(&env).ok_or(Error::NotInit)?;
+        let policy =
+            storage::get_installment_penalty_policy(&env).ok_or(Error::InvalidPenaltyConfig)?;
+        storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        let schedule =
+            storage::get_installment_schedule(&env, &invoice_id).unwrap_or_else(|| Vec::new(&env));
+        let milestone = schedule
+            .get(installment_index)
+            .ok_or(Error::InstallmentNotFound)?;
+
+        let mut prev_cumulative: i128 = 0;
+        for i in 0..installment_index {
+            if let Some(m) = schedule.get(i) {
+                prev_cumulative = m.cumulative_amount;
+            }
+        }
+        let installment_amount = milestone
+            .cumulative_amount
+            .checked_sub(prev_cumulative)
+            .ok_or(Error::Overflow)?;
+
+        let current_ledger = env.ledger().sequence();
+        let state = storage::get_penalty_accrual(&env, &invoice_id, installment_index);
+        let (anchor, intervals_accrued, accrued_amount) = match &state {
+            Some(s) => (s.anchor_ledger, s.intervals_accrued, s.accrued_amount),
+            // Without a checkpoint the anchor is the current ledger, matching
+            // what `accrue_installment_penalties` would record on first sight.
+            None => (current_ledger, 0, 0),
+        };
+        let intervals_complete = target_ledger
+            .saturating_sub(anchor)
+            .checked_div(policy.interval_ledgers)
+            .ok_or(Error::Overflow)?;
+        let pending = intervals_complete.saturating_sub(intervals_accrued);
+
+        let per_interval = installment_amount
+            .checked_mul(i128::from(policy.penalty_bps))
+            .ok_or(Error::Overflow)?
+            / i128::from(MAX_BPS);
+        let max_total = installment_amount
+            .checked_mul(i128::from(policy.max_penalty_bps))
+            .ok_or(Error::Overflow)?
+            / i128::from(MAX_BPS);
+        let mut projected = per_interval
+            .checked_mul(i128::from(pending))
+            .ok_or(Error::Overflow)?;
+        let room = max_total.saturating_sub(accrued_amount);
+        if projected > room {
+            projected = room.max(0);
+        }
+
+        Ok(InstallmentPenaltyPreview {
+            installment_index,
+            intervals_complete,
+            intervals_accrued,
+            accrued_amount,
+            projected_amount: accrued_amount.saturating_add(projected),
+        })
+    }
+
+    /// View: the stored penalty accrual checkpoint for one installment.
+    pub fn get_penalty_accrual(
+        env: Env,
+        invoice_id: Symbol,
+        installment_index: u32,
+    ) -> Result<Option<PenaltyAccrualState>, Error> {
+        storage::get_escrow(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        Ok(storage::get_penalty_accrual(
+            &env,
+            &invoice_id,
+            installment_index,
+        ))
+    }
+
     /// Admin-only: configure the emergency multi-sig admin set and threshold.
     pub fn set_emergency_config(
         env: Env,
@@ -1758,7 +2025,6 @@ impl InvoiceEscrow {
         }
 
         let token = token::Client::new(&env, &data.token);
-        let contract = env.current_contract_address();
         let remaining = data
             .purchase_price
             .checked_sub(data.paid_amt)
@@ -1766,7 +2032,7 @@ impl InvoiceEscrow {
 
         // Pay remaining to seller
         if remaining > 0 {
-            token.transfer(&contract, &data.seller, &remaining);
+            collateral::transfer(&env, &token, &data.seller, &remaining)?;
         }
 
         data.status = EscrowStatus::Settled;
@@ -1901,6 +2167,10 @@ impl InvoiceEscrow {
         if storage::has_invoice(env, invoice_id.clone()) {
             return Err(Error::EscrowExists);
         }
+        if storage::has_invoice_record(env, &invoice_id) {
+            return Err(Error::InvoiceAlreadyExists);
+        }
+        collateral::on_create(env, &invoice_id, &seller, &token, funding_target)?;
         let invoice = FundingInvoice {
             seller,
             funding_target,
@@ -2013,6 +2283,10 @@ impl InvoiceEscrow {
         if storage::has_invoice_record(&env, &invoice_id) {
             return Err(Error::InvoiceAlreadyExists);
         }
+        if storage::has_invoice(&env, invoice_id.clone()) {
+            return Err(Error::InvoiceAlreadyExists);
+        }
+        collateral::ensure_issuance_allowed(&env, &config.admin)?;
 
         let data = InvoiceData {
             invoice_id: invoice_id.clone(),
@@ -2088,6 +2362,186 @@ impl InvoiceEscrow {
         amount: i128,
     ) -> Result<(), Error> {
         investor.require_auth();
+        Self::invest_core(env, invoice_id, investor, amount, None)
+    }
+
+    /// Admin-only: set the FX oracle contract used to normalise investments
+    /// made in a foreign currency. The oracle must expose
+    /// `get_price(currency: Symbol) -> PriceData` returning the rate of one
+    /// unit of `currency` in base currency (scaled by `decimals`).
+    pub fn set_fx_oracle(env: Env, admin: Address, oracle: Address) -> Result<(), Error> {
+        admin.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if config.admin != admin {
+            return Err(Error::Unauthorized);
+        }
+        ensure_non_zero_address(&env, &oracle)?;
+        storage::set_fx_oracle(&env, &oracle);
+        Ok(())
+    }
+
+    /// Admin-only: list `currency` (e.g. USDC, EURC, NGNC) as an accepted
+    /// investment currency paid in `token`.
+    pub fn set_supported_currency(
+        env: Env,
+        admin: Address,
+        currency: Symbol,
+        token: Address,
+    ) -> Result<(), Error> {
+        admin.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if config.admin != admin {
+            return Err(Error::Unauthorized);
+        }
+        ensure_non_zero_address(&env, &token)?;
+        storage::set_currency_token(&env, &currency, Some(&token));
+        Ok(())
+    }
+
+    /// Admin-only: remove `currency` from the accepted investment currencies.
+    pub fn remove_supported_currency(
+        env: Env,
+        admin: Address,
+        currency: Symbol,
+    ) -> Result<(), Error> {
+        admin.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if config.admin != admin {
+            return Err(Error::Unauthorized);
+        }
+        storage::set_currency_token(&env, &currency, None);
+        Ok(())
+    }
+
+    /// View: the payment token of a supported investment currency, if listed.
+    pub fn get_supported_currency(env: Env, currency: Symbol) -> Option<Address> {
+        storage::get_currency_token(&env, &currency)
+    }
+
+    /// Admin-only: set the maximum FX quote age (seconds) accepted for
+    /// `currency`. Currencies without one use the adapter default.
+    pub fn set_currency_max_age(
+        env: Env,
+        admin: Address,
+        currency: Symbol,
+        max_age_secs: u64,
+    ) -> Result<(), Error> {
+        admin.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if config.admin != admin {
+            return Err(Error::Unauthorized);
+        }
+        if max_age_secs == 0 {
+            return Err(Error::InvalidAmount);
+        }
+        storage::set_currency_max_age(&env, &currency, max_age_secs);
+        events::currency_max_age_set(&env, &currency, max_age_secs);
+        Ok(())
+    }
+
+    /// View: `(quote_age_secs, max_age_secs, is_fresh)` for the current FX
+    /// oracle quote of a supported `currency`.
+    pub fn get_currency_quote_freshness(
+        env: Env,
+        currency: Symbol,
+    ) -> Result<(u64, u64, bool), Error> {
+        storage::get_currency_token(&env, &currency).ok_or(Error::UnsupportedCurrency)?;
+        let oracle = storage::get_fx_oracle(&env).ok_or(Error::FxOracleNotSet)?;
+        let price: PriceData = env.invoke_contract(
+            &oracle,
+            &Symbol::new(&env, "get_price"),
+            (currency.clone(),).into_val(&env),
+        );
+        let age = env.ledger().timestamp().saturating_sub(price.timestamp);
+        let max_age = currency_max_age(&env, &currency);
+        Ok((age, max_age, age <= max_age))
+    }
+
+    /// Invest `amount` of `currency` in a funding invoice. The amount is
+    /// converted to base currency at the FX oracle rate fetched now, and the
+    /// normalised base amount is what the investor position, the invoice
+    /// total and every pro-rata share are computed from. Returns the base
+    /// amount credited.
+    pub fn invest_with_currency(
+        env: Env,
+        invoice_id: BytesN<32>,
+        investor: Address,
+        amount: i128,
+        currency: Symbol,
+    ) -> Result<i128, Error> {
+        investor.require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let pay_token =
+            storage::get_currency_token(&env, &currency).ok_or(Error::UnsupportedCurrency)?;
+        let oracle = storage::get_fx_oracle(&env).ok_or(Error::FxOracleNotSet)?;
+        if !storage::has_invoice(&env, invoice_id.clone()) {
+            return Err(Error::EscrowNotFound);
+        }
+
+        let price: PriceData = env.invoke_contract(
+            &oracle,
+            &Symbol::new(&env, "get_price"),
+            (currency.clone(),).into_val(&env),
+        );
+        let now = env.ledger().timestamp();
+        if now.saturating_sub(price.timestamp) > currency_max_age(&env, &currency) {
+            return Err(Error::StalePrice);
+        }
+        if price.price <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let scale = 10_i128.checked_pow(price.decimals).ok_or(Error::Overflow)?;
+        let base_amount = amount.checked_mul(price.price).ok_or(Error::Overflow)? / scale;
+        if base_amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+
+        Self::invest_core(
+            env.clone(),
+            invoice_id.clone(),
+            investor.clone(),
+            base_amount,
+            Some((pay_token, amount)),
+        )?;
+
+        storage::add_investment_record(
+            &env,
+            &invoice_id,
+            &investor,
+            &InvestmentRecord {
+                currency: currency.clone(),
+                amount,
+                rate: price.price,
+                decimals: price.decimals,
+                base_amount,
+                timestamp: now,
+            },
+        );
+        events::currency_invested(&env, &invoice_id, &investor, &currency, amount, base_amount);
+        Ok(base_amount)
+    }
+
+    /// View: multi-currency investment records for an investor on an invoice.
+    pub fn get_investment_records(
+        env: Env,
+        invoice_id: BytesN<32>,
+        investor: Address,
+    ) -> Vec<InvestmentRecord> {
+        storage::get_investment_records(&env, &invoice_id, &investor)
+    }
+
+    /// Shared investment path. `amount` is the base-currency amount credited
+    /// to the position; `foreign` is the (token, amount) actually paid when the
+    /// investment is made in another currency (funding invoices only).
+    fn invest_core(
+        env: Env,
+        invoice_id: BytesN<32>,
+        investor: Address,
+        amount: i128,
+        foreign: Option<(Address, i128)>,
+    ) -> Result<(), Error> {
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
@@ -2096,14 +2550,7 @@ impl InvoiceEscrow {
             if invoice.status != InvoiceStatus::Open {
                 return Err(Error::InvalidInvoiceStatus);
             }
-            let remaining = invoice
-                .max_funding_threshold
-                .checked_sub(invoice.total_raised)
-                .ok_or(Error::Overflow)?;
-            if remaining <= 0 {
-                return Err(Error::MaxFundingThresholdExceeded);
-            }
-            if amount < invoice.min_investment && amount != remaining {
+            if amount < invoice.min_investment {
                 return Err(Error::BelowMinimumInvestment);
             }
             if let Some(cap) = invoice.per_investor_cap {
@@ -2111,7 +2558,17 @@ impl InvoiceEscrow {
                     return Err(Error::InvalidAmount);
                 }
             }
-            let accepted = core::cmp::min(amount, remaining);
+            let remaining = invoice
+                .max_funding_threshold
+                .checked_sub(invoice.total_raised)
+                .ok_or(Error::Overflow)?;
+            if remaining == 0 {
+                return Err(Error::MaxFundingThresholdExceeded);
+            }
+            if amount > remaining {
+                return Err(Error::MaxFundingThresholdExceeded);
+            }
+            let accepted = amount;
             let new_total = invoice
                 .total_raised
                 .checked_add(accepted)
@@ -2123,9 +2580,27 @@ impl InvoiceEscrow {
                     return Err(Error::InvalidAmount);
                 }
             }
-            let token_client = token::Client::new(&env, &invoice.token);
-            token_client.transfer(&investor, env.current_contract_address(), &accepted);
+            investor_cap::check_admission(&env, &invoice_id, &investor)?;
+            if let Some((foreign_token, foreign_amount)) = foreign {
+                let accepted_foreign = if accepted == amount {
+                    foreign_amount
+                } else {
+                    foreign_amount
+                        .checked_mul(accepted)
+                        .and_then(|value| value.checked_add(amount - 1))
+                        .ok_or(Error::Overflow)?
+                        / amount
+                };
+                let token_client = token::Client::new(&env, &foreign_token);
+                token_client.transfer(&investor, env.current_contract_address(), &accepted_foreign);
+            } else {
+                let token_client = token::Client::new(&env, &invoice.token);
+                token_client.transfer(&investor, env.current_contract_address(), &accepted);
+            }
+            // Only accepted funds are pulled. The unspent remainder must not
+            // be paid out of other investors' principal or issuer collateral.
             storage::set_investor_position(&env, &invoice_id, &investor, new_pos);
+            investor_cap::sync_holder(&env, &invoice_id, &investor);
             invoice.total_raised = new_total;
             if !invoice.threshold_reached && new_total >= invoice.min_funding_threshold {
                 invoice.threshold_reached = true;
@@ -2137,16 +2612,6 @@ impl InvoiceEscrow {
                 );
             }
             storage::set_invoice(&env, invoice_id.clone(), &invoice);
-            if accepted < amount {
-                events::partial_fill_executed(
-                    &env,
-                    &invoice_id,
-                    &investor,
-                    amount,
-                    accepted,
-                    amount - accepted,
-                );
-            }
             return Ok(());
         }
 
@@ -2167,10 +2632,11 @@ impl InvoiceEscrow {
             .funding_target
             .checked_sub(record.total_raised)
             .ok_or(Error::Overflow)?;
-        if remaining <= 0 {
-            return Err(Error::InvalidAmount);
+        if remaining == 0 {
+            return Err(Error::InvalidInvoiceStatus);
         }
-        let accepted = core::cmp::min(amount, remaining);
+        let accepted = amount.min(remaining);
+        let returned = amount.checked_sub(accepted).ok_or(Error::Overflow)?;
         let new_raised = record
             .total_raised
             .checked_add(accepted)
@@ -2185,9 +2651,7 @@ impl InvoiceEscrow {
         }
         if !already_in {
             let investor_count = storage::get_investor_count(&env, &invoice_id);
-            if investor_count >= storage::get_max_investors(&env) {
-                return Err(Error::MaxInvestorsReached);
-            }
+            investor_cap::check_admission(&env, &invoice_id, &investor)?;
             storage::set_investor_count(
                 &env,
                 &invoice_id,
@@ -2206,15 +2670,9 @@ impl InvoiceEscrow {
         }
 
         storage::set_invoice_record(&env, &invoice_id, &record);
-        if accepted < amount {
-            events::partial_fill_executed(
-                &env,
-                &invoice_id,
-                &investor,
-                amount,
-                accepted,
-                amount - accepted,
-            );
+        investor_cap::sync_holder(&env, &invoice_id, &investor);
+        if returned > 0 {
+            events::partial_fill_executed(&env, &invoice_id, &investor, amount, accepted, returned);
         }
         Ok(())
     }
@@ -2262,6 +2720,7 @@ impl InvoiceEscrow {
             return Err(Error::InvalidAmount);
         }
         let remaining = current.checked_sub(amount).ok_or(Error::Overflow)?;
+        custody::ensure_available(&env, &invoice_id, &investor, remaining)?;
         if remaining != 0 && remaining < invoice.min_investment {
             return Err(Error::BelowMinimumInvestment);
         }
@@ -2271,8 +2730,9 @@ impl InvoiceEscrow {
             .ok_or(Error::Overflow)?;
         // Transfer back to caller
         let token_client = token::Client::new(&env, &invoice.token);
-        token_client.transfer(&env.current_contract_address(), &investor, &amount);
+        collateral::transfer(&env, &token_client, &investor, &amount)?;
         storage::set_investor_position(&env, &invoice_id, &investor, remaining);
+        investor_cap::sync_holder(&env, &invoice_id, &investor);
         invoice.total_raised = new_total_raised;
         storage::set_invoice(&env, invoice_id.clone(), &invoice);
         events::investment_partially_refunded(&env, &investor, invoice_id, amount, remaining);
@@ -2288,6 +2748,9 @@ impl InvoiceEscrow {
         price: i128,
     ) -> Result<(), Error> {
         from.require_auth();
+        if from == to {
+            return Err(Error::InvalidAddress);
+        }
         if price < 0 {
             return Err(Error::InvalidAmount);
         }
@@ -2300,6 +2763,7 @@ impl InvoiceEscrow {
         if position == 0 {
             return Err(Error::NoPositionFound);
         }
+        custody::ensure_available(&env, &invoice_id, &from, 0)?;
         to.require_auth();
         buy_limit::record_purchase(&env, &invoice_id, &to, position)?;
         if price > 0 {
@@ -2316,9 +2780,45 @@ impl InvoiceEscrow {
             }
         }
         storage::set_investor_position(&env, &invoice_id, &from, 0);
+        investor_cap::sync_holder(&env, &invoice_id, &from);
+        investor_cap::check_admission(&env, &invoice_id, &to)?;
         storage::set_investor_position(&env, &invoice_id, &to, new_buyer_pos);
+        investor_cap::sync_holder(&env, &invoice_id, &to);
         events::position_transferred(&env, &from, &to, invoice_id, position, price);
         Ok(())
+    }
+
+    /// Set a per-wallet acquisition limit for secondary-market purchases.
+    pub fn set_buy_limit(
+        env: Env,
+        admin: Address,
+        invoice_id: BytesN<32>,
+        max_amount: i128,
+        window_seconds: u64,
+    ) -> Result<(), Error> {
+        admin.require_auth();
+        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if admin != config.admin {
+            return Err(Error::Unauthorized);
+        }
+        if max_amount <= 0 || window_seconds == 0 {
+            return Err(Error::InvalidAmount);
+        }
+        storage::get_invoice(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        buy_limit::set_limit(
+            &env,
+            &invoice_id,
+            &buy_limit::BuyLimit {
+                max_amount,
+                window_seconds,
+            },
+        );
+        Ok(())
+    }
+
+    /// Return the amount a wallet can still acquire in the current window.
+    pub fn get_buy_remaining(env: Env, invoice_id: BytesN<32>, wallet: Address) -> i128 {
+        buy_limit::remaining(&env, &invoice_id, &wallet)
     }
 
     /// Release funding proceeds to the issuer (seller) once the minimum funding
@@ -2343,11 +2843,7 @@ impl InvoiceEscrow {
             storage::set_invoice(&env, invoice_id.clone(), &invoice);
             if invoice.total_raised > 0 {
                 let token_client = token::Client::new(&env, &invoice.token);
-                token_client.transfer(
-                    &env.current_contract_address(),
-                    &invoice.seller,
-                    &invoice.total_raised,
-                );
+                collateral::transfer(&env, &token_client, &invoice.seller, &invoice.total_raised)?;
             }
             events::funding_finalised(&env, invoice_id, invoice.total_raised, &invoice.seller);
             return Ok(());
@@ -2366,21 +2862,10 @@ impl InvoiceEscrow {
         Ok(())
     }
 
-    /// Finalise funding: legacy alias for `release_to_issuer` on position
-    /// invoices, and Created/Funded -> Funded for registered invoices.
+    /// Finalise funding using the same authorization and threshold checks as
+    /// `release_to_issuer`.
     pub fn finalise_funding(env: Env, invoice_id: BytesN<32>) -> Result<(), Error> {
-        if storage::get_invoice(&env, invoice_id.clone()).is_some() {
-            return Self::release_to_issuer(env, invoice_id);
-        }
-
-        let mut record =
-            storage::get_invoice_record(&env, &invoice_id).ok_or(Error::EscrowNotFound)?;
-        if record.status != EscrowStatus::Created && record.status != EscrowStatus::Funded {
-            return Err(Error::InvalidInvoiceStatus);
-        }
-        record.status = EscrowStatus::Funded;
-        storage::set_invoice_record(&env, &invoice_id, &record);
-        Ok(())
+        Self::release_to_issuer(env, invoice_id)
     }
 
     /// View: funding progress for an invoice (registered or position invoice).
@@ -2443,6 +2928,7 @@ impl InvoiceEscrow {
 
         storage::set_invoice_record(&env, &invoice_id, &record);
         events::investment_refunded(&env, &investor, &invoice_id, committed);
+        investor_cap::sync_holder(&env, &invoice_id, &investor);
         Ok(())
     }
 
@@ -2476,11 +2962,28 @@ impl InvoiceEscrow {
         invoice_id: &BytesN<32>,
         repayment_amount: i128,
     ) -> Result<(), Error> {
-        let record = storage::get_invoice_record(env, invoice_id).ok_or(Error::EscrowNotFound)?;
-        if record.status != EscrowStatus::Funded {
-            return Err(Error::InvalidInvoiceStatus);
-        }
-        if repayment_amount < record.total_raised {
+        let raised = if let Some(invoice) = storage::get_invoice(env, invoice_id.clone()) {
+            if invoice.status != InvoiceStatus::Funded {
+                return Err(Error::InvalidInvoiceStatus);
+            }
+            let deposited: i128 = env
+                .storage()
+                .persistent()
+                .get(&types::StorageKey::Repayment(invoice_id.clone()))
+                .unwrap_or(0);
+            if deposited != repayment_amount {
+                return Err(Error::InsufficientRepayment);
+            }
+            invoice.total_raised
+        } else {
+            let record =
+                storage::get_invoice_record(env, invoice_id).ok_or(Error::EscrowNotFound)?;
+            if record.status != EscrowStatus::Funded {
+                return Err(Error::InvalidInvoiceStatus);
+            }
+            record.total_raised
+        };
+        if repayment_amount < raised {
             return Err(Error::InsufficientRepayment);
         }
         let multisig = storage::get_emergency_config(env).ok_or(Error::EmergencyNotConfigured)?;
@@ -2497,6 +3000,16 @@ impl InvoiceEscrow {
                 proposer: admin.clone(),
                 repayment_amount,
             },
+        );
+        let ttl: u32 = env
+            .storage()
+            .instance()
+            .get(&types::StorageKey::SettleTtl)
+            .unwrap_or(17_280u32);
+        let expires_at = env.ledger().sequence().saturating_add(ttl);
+        env.storage().persistent().set(
+            &types::StorageKey::SettleExp(invoice_id.clone()),
+            &expires_at,
         );
         events::settlement_proposed(env, invoice_id, admin, repayment_amount);
         Ok(())
@@ -2516,11 +3029,23 @@ impl InvoiceEscrow {
         }
         let proposal = storage::get_settlement_proposal(&env, &invoice_id)
             .ok_or(Error::SettlementNotProposed)?;
+        if let Some(expires_at) = env
+            .storage()
+            .persistent()
+            .get::<types::StorageKey, u32>(&types::StorageKey::SettleExp(invoice_id.clone()))
+        {
+            if env.ledger().sequence() > expires_at {
+                return Err(Error::SettlementProposalExpired);
+            }
+        }
         if proposal.proposer == admin {
             return Err(Error::SameAdminApproval);
         }
         Self::execute_settlement(&env, &invoice_id, proposal.repayment_amount)?;
         storage::remove_settlement_proposal(&env, &invoice_id);
+        env.storage()
+            .persistent()
+            .remove(&types::StorageKey::SettleExp(invoice_id.clone()));
         events::settlement_approved(&env, &invoice_id, &admin, proposal.repayment_amount);
         Ok(())
     }
@@ -2530,6 +3055,9 @@ impl InvoiceEscrow {
         invoice_id: &BytesN<32>,
         repayment_amount: i128,
     ) -> Result<(), Error> {
+        if storage::has_invoice(env, invoice_id.clone()) {
+            return custody::settle(env, invoice_id, repayment_amount);
+        }
         let mut record =
             storage::get_invoice_record(env, invoice_id).ok_or(Error::EscrowNotFound)?;
         if record.status != EscrowStatus::Funded {
@@ -2580,95 +3108,6 @@ impl InvoiceEscrow {
     /// View: return registered invoice data.
     pub fn get_invoice_record(env: Env, invoice_id: BytesN<32>) -> Result<InvoiceData, Error> {
         storage::get_invoice_record(&env, &invoice_id).ok_or(Error::EscrowNotFound)
-    }
-
-    /// Register the issuer-owned manifest that anchors an invoice's CID collection.
-    pub fn register_manifest(
-        env: Env,
-        invoice_id: BytesN<32>,
-        issuer: Address,
-        manifest_hash: BytesN<32>,
-    ) -> Result<(), Error> {
-        issuer.require_auth();
-        let config = storage::get_config(&env).ok_or(Error::NotInit)?;
-        if issuer != config.admin {
-            return Err(Error::Unauthorized);
-        }
-        storage::get_invoice_record(&env, &invoice_id).ok_or(Error::EscrowNotFound)?;
-        if storage::get_manifest(&env, &invoice_id).is_some() {
-            return Err(Error::ManifestExists);
-        }
-        let manifest = DocumentManifest {
-            issuer,
-            manifest_hash: manifest_hash.clone(),
-            documents: Vec::new(&env),
-            version: 1,
-        };
-        storage::set_manifest(&env, &invoice_id, &manifest);
-        events::manifest_registered(&env, invoice_id, manifest_hash);
-        Ok(())
-    }
-
-    /// Add a unique document hash covered by the current manifest policy.
-    pub fn add_manifest_document(
-        env: Env,
-        invoice_id: BytesN<32>,
-        issuer: Address,
-        document_hash: BytesN<32>,
-    ) -> Result<(), Error> {
-        issuer.require_auth();
-        let mut manifest =
-            storage::get_manifest(&env, &invoice_id).ok_or(Error::ManifestNotFound)?;
-        if manifest.issuer != issuer {
-            return Err(Error::Unauthorized);
-        }
-        if manifest.documents.iter().any(|hash| hash == document_hash) {
-            return Err(Error::DuplicateDocument);
-        }
-        manifest.documents.push_back(document_hash);
-        storage::set_manifest(&env, &invoice_id, &manifest);
-        Ok(())
-    }
-
-    /// Authorize a new manifest hash without discarding registered documents.
-    pub fn amend_manifest(
-        env: Env,
-        invoice_id: BytesN<32>,
-        issuer: Address,
-        manifest_hash: BytesN<32>,
-    ) -> Result<(), Error> {
-        issuer.require_auth();
-        let mut manifest =
-            storage::get_manifest(&env, &invoice_id).ok_or(Error::ManifestNotFound)?;
-        if manifest.issuer != issuer {
-            return Err(Error::Unauthorized);
-        }
-        if manifest.manifest_hash == manifest_hash {
-            return Err(Error::ManifestExists);
-        }
-        manifest.manifest_hash = manifest_hash.clone();
-        manifest.version = manifest.version.checked_add(1).ok_or(Error::Overflow)?;
-        storage::set_manifest(&env, &invoice_id, &manifest);
-        events::manifest_amended(&env, invoice_id, manifest_hash, manifest.version);
-        Ok(())
-    }
-
-    pub fn get_manifest_status(env: Env, invoice_id: BytesN<32>) -> Result<ManifestStatus, Error> {
-        let manifest = storage::get_manifest(&env, &invoice_id).ok_or(Error::ManifestNotFound)?;
-        Ok(ManifestStatus {
-            manifest_hash: manifest.manifest_hash,
-            document_count: manifest.documents.len(),
-            version: manifest.version,
-        })
-    }
-
-    pub fn verify_manifest_document(
-        env: Env,
-        invoice_id: BytesN<32>,
-        document_hash: BytesN<32>,
-    ) -> Result<bool, Error> {
-        let manifest = storage::get_manifest(&env, &invoice_id).ok_or(Error::ManifestNotFound)?;
-        Ok(manifest.documents.iter().any(|hash| hash == document_hash))
     }
 
     /// View: number of unique investors admitted to the registered invoice.
@@ -2870,6 +3309,199 @@ impl InvoiceEscrow {
         Ok(removed)
     }
 
+    // ── Issue #755: Invoice funding allocation buckets (FIFO & pro-rata) ──────
+
+    pub fn set_allocation_strategy(
+        env: Env,
+        caller: Address,
+        invoice_id: BytesN<32>,
+        strategy: AllocationStrategy,
+    ) -> Result<(), Error> {
+        caller.require_auth();
+        let invoice =
+            storage::get_invoice(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        let cfg = storage::get_config(&env).ok_or(Error::NotInit)?;
+        if caller != invoice.seller && caller != cfg.admin {
+            return Err(Error::Unauthorized);
+        }
+        env.storage()
+            .persistent()
+            .set(&types::StorageKey::AllocStrat(invoice_id), &strategy);
+        Ok(())
+    }
+
+    pub fn get_allocation_strategy(env: Env, invoice_id: BytesN<32>) -> AllocationStrategy {
+        env.storage()
+            .persistent()
+            .get(&types::StorageKey::AllocStrat(invoice_id))
+            .unwrap_or(AllocationStrategy::Fifo)
+    }
+
+    pub fn get_funded_allocation(env: Env, invoice_id: BytesN<32>, investor: Address) -> i128 {
+        env.storage()
+            .persistent()
+            .get(&types::StorageKey::FundAlloc(invoice_id, investor))
+            .unwrap_or(0)
+    }
+
+    pub fn preview_allocation(
+        env: Env,
+        invoice_id: BytesN<32>,
+        requests: Vec<(Address, i128)>,
+    ) -> Result<Vec<AllocationPreview>, Error> {
+        let invoice =
+            storage::get_invoice(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        if invoice.status != InvoiceStatus::Open {
+            return Err(Error::InvalidInvoiceStatus);
+        }
+        let strategy = Self::get_allocation_strategy(env.clone(), invoice_id.clone());
+        let mut remaining = invoice
+            .funding_target
+            .checked_sub(invoice.total_raised)
+            .ok_or(Error::Overflow)?;
+        if remaining <= 0 {
+            return Err(Error::InvalidInvoiceStatus);
+        }
+
+        let mut total_requested: i128 = 0;
+        for (_, req) in requests.iter() {
+            if req <= 0 {
+                return Err(Error::InvalidAmount);
+            }
+            total_requested = total_requested.checked_add(req).ok_or(Error::Overflow)?;
+        }
+
+        let mut out = Vec::new(&env);
+        match strategy {
+            AllocationStrategy::Fifo => {
+                for (investor, req) in requests.iter() {
+                    let existing = storage::get_investor_position(&env, &invoice_id, &investor);
+                    let cap_room = match invoice.per_investor_cap {
+                        Some(cap) => cap.saturating_sub(existing),
+                        None => i128::MAX,
+                    };
+                    let alloc = req.min(remaining).min(cap_room).max(0);
+                    remaining = remaining.checked_sub(alloc).ok_or(Error::Overflow)?;
+                    out.push_back(AllocationPreview {
+                        investor,
+                        requested: req,
+                        allocated: alloc,
+                        remaining_capacity: remaining,
+                    });
+                }
+            }
+            AllocationStrategy::ProRata => {
+                if total_requested <= remaining {
+                    for (investor, req) in requests.iter() {
+                        let existing = storage::get_investor_position(&env, &invoice_id, &investor);
+                        let cap_room = match invoice.per_investor_cap {
+                            Some(cap) => cap.saturating_sub(existing),
+                            None => i128::MAX,
+                        };
+                        let alloc = req.min(cap_room).max(0);
+                        remaining = remaining.checked_sub(alloc).ok_or(Error::Overflow)?;
+                        out.push_back(AllocationPreview {
+                            investor,
+                            requested: req,
+                            allocated: alloc,
+                            remaining_capacity: remaining,
+                        });
+                    }
+                } else {
+                    let initial_remaining = remaining;
+                    let mut allocated_sum: i128 = 0;
+                    for (investor, req) in requests.iter() {
+                        let existing = storage::get_investor_position(&env, &invoice_id, &investor);
+                        let cap_room = match invoice.per_investor_cap {
+                            Some(cap) => cap.saturating_sub(existing),
+                            None => i128::MAX,
+                        };
+                        let share = req.checked_mul(initial_remaining).ok_or(Error::Overflow)?
+                            / total_requested;
+                        let alloc = share.min(cap_room).min(remaining).max(0);
+                        allocated_sum = allocated_sum.checked_add(alloc).ok_or(Error::Overflow)?;
+                        remaining = remaining.checked_sub(alloc).ok_or(Error::Overflow)?;
+                        out.push_back(AllocationPreview {
+                            investor,
+                            requested: req,
+                            allocated: alloc,
+                            remaining_capacity: remaining,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn fill_allocation_bucket(
+        env: Env,
+        invoice_id: BytesN<32>,
+        requests: Vec<(Address, i128)>,
+    ) -> Result<Vec<AllocationPreview>, Error> {
+        if requests.is_empty() {
+            return Err(Error::InvalidAmount);
+        }
+        let mut invoice =
+            storage::get_invoice(&env, invoice_id.clone()).ok_or(Error::EscrowNotFound)?;
+        let strategy = Self::get_allocation_strategy(env.clone(), invoice_id.clone());
+        let initial_remaining = invoice
+            .funding_target
+            .checked_sub(invoice.total_raised)
+            .ok_or(Error::Overflow)?;
+
+        let previews = Self::preview_allocation(env.clone(), invoice_id.clone(), requests)?;
+        let mut total_allocated: i128 = 0;
+        for item in previews.iter() {
+            item.investor.require_auth();
+            total_allocated = total_allocated
+                .checked_add(item.allocated)
+                .ok_or(Error::Overflow)?;
+        }
+        if total_allocated > initial_remaining {
+            return Err(Error::InvalidAmount);
+        }
+
+        let token_client = token::Client::new(&env, &invoice.token);
+        for item in previews.iter() {
+            if item.allocated > 0 {
+                token_client.transfer(
+                    &item.investor,
+                    env.current_contract_address(),
+                    &item.allocated,
+                );
+                let prev_pos = storage::get_investor_position(&env, &invoice_id, &item.investor);
+                storage::set_investor_position(
+                    &env,
+                    &invoice_id,
+                    &item.investor,
+                    prev_pos
+                        .checked_add(item.allocated)
+                        .ok_or(Error::Overflow)?,
+                );
+                let prev_alloc = Self::get_funded_allocation(
+                    env.clone(),
+                    invoice_id.clone(),
+                    item.investor.clone(),
+                );
+                env.storage().persistent().set(
+                    &types::StorageKey::FundAlloc(invoice_id.clone(), item.investor.clone()),
+                    &(prev_alloc
+                        .checked_add(item.allocated)
+                        .ok_or(Error::Overflow)?),
+                );
+            }
+        }
+
+        invoice.total_raised = invoice
+            .total_raised
+            .checked_add(total_allocated)
+            .ok_or(Error::Overflow)?;
+        storage::set_invoice(&env, invoice_id.clone(), &invoice);
+        events::allocation_applied(&env, &invoice_id, strategy, total_allocated);
+        Ok(previews)
+    }
+
     /// Implement invoice settlement escrow release with on-time bonus distribution (#730)
     pub fn release_escrow_with_bonus(
         env: Env,
@@ -2918,6 +3550,11 @@ impl InvoiceEscrow {
     }
 }
 
+// Modules added for batch resolution of #479, #480, #481
+pub mod earnest_deposit;
+pub mod insurance_pool;
+pub mod oracle_adapter;
+
 #[cfg(test)]
 mod benchmarks;
 #[cfg(test)]
@@ -2925,16 +3562,104 @@ mod integration_test;
 #[cfg(test)]
 mod test;
 #[cfg(test)]
+mod test_batch_features;
+#[cfg(test)]
 mod test_buy_limit;
-
-// Modules added for batch resolution of #479, #480, #481
-pub mod earnest_deposit;
-pub mod insurance_pool;
-pub mod oracle_adapter;
+#[cfg(test)]
+mod test_multi_currency;
+#[cfg(test)]
+mod test_storage_ttl;
 
 #[cfg(test)]
-mod test_batch_features;
+mod event_schema_tests;
+
+#[cfg(test)]
+mod auth_tests;
+
+#[cfg(test)]
+mod integration_fixtures;
 
 pub use earnest_deposit::{EarnestDeposit, EarnestDepositConfig, EarnestError, EarnestStatus};
 pub use insurance_pool::{InsuranceConfig, InsurancePool, InsuranceStorageKey};
 pub use oracle_adapter::{CurrencyOracleConfig, OracleError, OraclePriceAdapter, PriceData};
+
+#[cfg(test)]
+mod allocation_test {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::{BytesN, Env};
+
+    #[test]
+    fn test_fifo_and_pro_rata_allocation_buckets() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let cid = env.register(InvoiceEscrow, ());
+        let client = InvoiceEscrowClient::new(&env, &cid);
+
+        let admin = Address::generate(&env);
+        let seller = Address::generate(&env);
+        let inv1 = Address::generate(&env);
+        let inv2 = Address::generate(&env);
+        let token_addr = env
+            .register_stellar_asset_contract_v2(admin.clone())
+            .address();
+        let token_admin = token::StellarAssetClient::new(&env, &token_addr);
+        token_admin.mint(&inv1, &10_000i128);
+        token_admin.mint(&inv2, &10_000i128);
+
+        client.initialize(&admin, &100u32);
+
+        // FIFO test
+        let id_fifo = BytesN::from_array(&env, &[1u8; 32]);
+        client.create_invoice(
+            &id_fifo,
+            &seller,
+            &1_000i128,
+            &500i128,
+            &1_000i128,
+            &1_000u32,
+            &10i128,
+            &None,
+            &token_addr,
+        );
+        let mut reqs = Vec::new(&env);
+        reqs.push_back((inv1.clone(), 700i128));
+        reqs.push_back((inv2.clone(), 500i128));
+        let preview = client.preview_allocation(&id_fifo, &reqs);
+        let filled = client.fill_allocation_bucket(&id_fifo, &reqs);
+        assert_eq!(preview, filled);
+        assert_eq!(filled.get(0).unwrap().allocated, 700i128);
+        assert_eq!(filled.get(1).unwrap().allocated, 300i128);
+        assert_eq!(client.get_funded_allocation(&id_fifo, &inv2), 300i128);
+
+        // Pro-rata test
+        let id_pr = BytesN::from_array(&env, &[2u8; 32]);
+        client.create_invoice(
+            &id_pr,
+            &seller,
+            &1_000i128,
+            &500i128,
+            &1_000i128,
+            &1_000u32,
+            &10i128,
+            &None,
+            &token_addr,
+        );
+        client.set_allocation_strategy(&seller, &id_pr, &AllocationStrategy::ProRata);
+        let mut reqs2 = Vec::new(&env);
+        reqs2.push_back((inv1.clone(), 1_000i128));
+        reqs2.push_back((inv2.clone(), 1_000i128));
+        let pr_filled = client.fill_allocation_bucket(&id_pr, &reqs2);
+        assert_eq!(pr_filled.get(0).unwrap().allocated, 500i128);
+        assert_eq!(pr_filled.get(1).unwrap().allocated, 500i128);
+    }
+}
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

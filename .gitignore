@@ -39,8 +39,14 @@ tarpaulin-report.html
 # Debug and logs
 *.log
 debug/
-__pycache__/
-*.pyc
+
+# Test snapshots
+**/test_snapshots/
+**/testsnapshot/
+**/testsnapshots/
+testsnapshot/
+testsnapshots/
+*.snap
 
 # Maintainer-only GitHub issue tooling (not published)
 imp

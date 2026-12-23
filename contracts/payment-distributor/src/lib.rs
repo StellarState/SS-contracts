@@ -1,5 +1,9 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
+#[cfg(test)]
 extern crate alloc;
 
 mod errors;
@@ -8,7 +12,8 @@ mod storage;
 mod types;
 
 pub use types::{
-    AssetRoute, DistributionPreview, DistributionSplit, DistributionState, MAX_FEE_BPS,
+    AssetRoute, DistributionPreview, DistributionSplit, DistributionState, PayoutReceipt,
+    PayoutStatus, MAX_FEE_BPS,
 };
 
 use soroban_sdk::{contract, contractimpl, token, Address, Env, Symbol, Vec};
@@ -81,10 +86,18 @@ fn parse_fee_bps(fee_bps: i128) -> Result<u32, Error> {
     Ok(fee_bps_u32)
 }
 
-/// Select the appropriate fee tier based on payment volume.
-/// Returns the fee_bps for the tier that matches the payment amount.
-/// If no tiers are configured or amount doesn't match any tier, returns the default fee.
+/// Select the platform fee for a payment.
+///
+/// Precedence: an active fee promotion (`start_ledger <= ledger < end_ledger`)
+/// wins; otherwise the first configured tier (in stored order) whose range
+/// contains `payment_amount`; otherwise `default_fee_bps`. Fees round down.
 fn select_fee_tier(env: &Env, payment_amount: i128, default_fee_bps: u32) -> u32 {
+    if let Some(promo) = storage::get_fee_promotion(env) {
+        let ledger = env.ledger().sequence();
+        if ledger >= promo.start_ledger && ledger < promo.end_ledger {
+            return promo.fee_bps;
+        }
+    }
     if let Some(tiers) = storage::get_fee_tiers(env) {
         for tier in tiers.iter() {
             if payment_amount >= tier.min_amount
@@ -140,26 +153,30 @@ fn compute_split(
 /// Calculate proportional refund shares with integer remainder assigned to the
 /// final recipient. Kept pure so property tests exercise the same code path as
 /// on-chain distribution.
-fn pro_rata_shares(refund_amount: i128, weights: &[i128]) -> Result<alloc::vec::Vec<i128>, Error> {
-    if refund_amount <= 0 || weights.is_empty() || weights.iter().any(|weight| *weight < 0) {
+fn pro_rata_shares(
+    env: &Env,
+    refund_amount: i128,
+    weights: &Vec<i128>,
+) -> Result<Vec<i128>, Error> {
+    if refund_amount <= 0 || weights.is_empty() || weights.iter().any(|weight| weight < 0) {
         return Err(Error::InvalidRefundWeight);
     }
     let total_weight = weights.iter().try_fold(0i128, |sum, weight| {
-        sum.checked_add(*weight).ok_or(Error::Overflow)
+        sum.checked_add(weight).ok_or(Error::Overflow)
     })?;
     if total_weight <= 0 {
         return Err(Error::InvalidRefundWeight);
     }
     let mut allocated = 0i128;
-    let mut shares = alloc::vec::Vec::with_capacity(weights.len());
+    let mut shares = Vec::new(env);
     for (index, weight) in weights.iter().enumerate() {
-        let share = if index + 1 == weights.len() {
+        let share = if (index as u32) + 1 == weights.len() {
             refund_amount
                 .checked_sub(allocated)
                 .ok_or(Error::Overflow)?
         } else {
             refund_amount
-                .checked_mul(*weight)
+                .checked_mul(weight)
                 .ok_or(Error::Overflow)?
                 .checked_div(total_weight)
                 .ok_or(Error::Overflow)?
@@ -168,16 +185,17 @@ fn pro_rata_shares(refund_amount: i128, weights: &[i128]) -> Result<alloc::vec::
             return Err(Error::InvalidRefundWeight);
         }
         allocated = allocated.checked_add(share).ok_or(Error::Overflow)?;
-        shares.push(share);
+        shares.push_back(share);
     }
     Ok(shares)
 }
 
 fn fee_split_amounts(
+    env: &Env,
     amount: i128,
-    shares_bps: &[u32],
+    shares_bps: &Vec<u32>,
     referral_bps: u32,
-) -> Result<(i128, alloc::vec::Vec<i128>), Error> {
+) -> Result<(i128, Vec<i128>), Error> {
     if amount <= 0 || shares_bps.is_empty() || referral_bps > MAX_FEE_BPS {
         return Err(Error::InvalidSplit);
     }
@@ -187,25 +205,25 @@ fn fee_split_amounts(
         .checked_div(10_000)
         .ok_or(Error::Overflow)?;
     let mut allocated = referral;
-    let mut recipients = alloc::vec::Vec::with_capacity(shares_bps.len());
+    let mut recipients = Vec::new(env);
     for (index, share_bps) in shares_bps.iter().enumerate() {
         let share = if index == 0 {
             0 // Filled with the exact residual after the other shares.
         } else {
             amount
-                .checked_mul(*share_bps as i128)
+                .checked_mul(share_bps as i128)
                 .ok_or(Error::Overflow)?
                 .checked_div(10_000)
                 .ok_or(Error::Overflow)?
         };
         allocated = allocated.checked_add(share).ok_or(Error::Overflow)?;
-        recipients.push(share);
+        recipients.push_back(share);
     }
     let primary = amount.checked_sub(allocated).ok_or(Error::Overflow)?;
     if primary < 0 {
         return Err(Error::InvalidSplit);
     }
-    recipients[0] = primary;
+    recipients.set(0, primary);
     Ok((referral, recipients))
 }
 
@@ -226,10 +244,10 @@ fn distribute_split(
 
     let token_client = token::Client::new(env, token);
 
-    let share_bps: alloc::vec::Vec<u32> = split.shares_bps.iter().collect();
-    let (referral_amount, allocated) = fee_split_amounts(amount, &share_bps, split.referral_bps)?;
+    let (referral_amount, allocated) =
+        fee_split_amounts(env, amount, &split.shares_bps, split.referral_bps)?;
     let mut rec_amounts: Vec<i128> = Vec::new(env);
-    for amount in allocated {
+    for amount in allocated.iter() {
         rec_amounts.push_back(amount);
     }
     let n = split.recipients.len();
@@ -410,6 +428,14 @@ impl PaymentDistributor {
 
         state.paid_distributed = paid_amount;
         storage::set_distribution(&env, &escrow_contract, &invoice_id, &state);
+        // Issue #702: a payout consumes the invoice's own reserve, never another's.
+        storage::release_invoice_reserve(
+            &env,
+            &escrow_contract,
+            &token,
+            &invoice_id,
+            payment_amount,
+        );
 
         // Issue #123: Enhanced structured payment distribution audit event
         events::payment_distributed(
@@ -488,6 +514,35 @@ impl PaymentDistributor {
         Ok(())
     }
 
+    /// Admin-only: set (`Some`) or clear (`None`) the promotional platform fee.
+    pub fn set_fee_promotion(
+        env: Env,
+        admin: Address,
+        promotion: Option<types::FeePromotion>,
+    ) -> Result<(), Error> {
+        let stored_admin = storage::get_admin(&env).ok_or(Error::NotInit)?;
+        if admin != stored_admin {
+            return Err(Error::Unauthorized);
+        }
+        admin.require_auth();
+        if let Some(p) = &promotion {
+            if p.fee_bps > MAX_FEE_BPS {
+                return Err(Error::InvalidBps);
+            }
+            if p.start_ledger >= p.end_ledger {
+                return Err(Error::InvalidAmount);
+            }
+        }
+        storage::set_fee_promotion(&env, &promotion);
+        Ok(())
+    }
+
+    /// View: the configured fee promotion, if any.
+    pub fn get_fee_promotion(env: Env) -> Result<Option<types::FeePromotion>, Error> {
+        storage::get_admin(&env).ok_or(Error::NotInit)?;
+        Ok(storage::get_fee_promotion(&env))
+    }
+
     /// View: return the configured fee tiers for volume-based platform fee schedule.
     pub fn get_fee_tiers(env: Env) -> Result<Option<Vec<types::FeeTier>>, Error> {
         storage::get_admin(&env).ok_or(Error::NotInit)?;
@@ -502,6 +557,12 @@ impl PaymentDistributor {
     /// weight_N]` to split `refund_amount` pro-rata across funders by
     /// contribution weight. Integer-division dust is assigned to the last
     /// funder so the full amount is always conserved.
+    ///
+    /// The escrow origin policy matches `distribute_payment` and `refund_excess`
+    /// (Issue #701): once an escrow is bound with `set_escrow_contract` only
+    /// that address may call this, and the check runs before any state change
+    /// or token transfer. With no escrow bound the call stays open to any
+    /// authorizing origin.
     pub fn distribute_refund(
         env: Env,
         escrow_contract: Address,
@@ -513,6 +574,12 @@ impl PaymentDistributor {
         acquire_lock(&env)?;
         storage::get_admin(&env).ok_or(Error::NotInit)?;
         escrow_contract.require_auth();
+
+        if let Some(whitelisted) = storage::get_escrow_contract(&env) {
+            if whitelisted != escrow_contract {
+                return Err(Error::UnauthorizedEscrow);
+            }
+        }
 
         if escrow_status != ESCROW_STATUS_REFUNDED {
             return Err(Error::InvalidEscrowStatus);
@@ -549,15 +616,15 @@ impl PaymentDistributor {
                 return Err(Error::InvalidAmount);
             }
 
-            let mut weights = alloc::vec::Vec::with_capacity(funder_count as usize);
+            let mut weights = Vec::new(&env);
             for i in 0..funder_count {
                 let weight = amounts.get(1 + i).ok_or(Error::InvalidAmount)?;
-                weights.push(weight);
+                weights.push_back(weight);
             }
-            let shares = pro_rata_shares(refund_amount, &weights)?;
+            let shares = pro_rata_shares(&env, refund_amount, &weights)?;
             for i in 0..funder_count {
                 let funder = addresses.get(1 + i).ok_or(Error::InvalidAmount)?;
-                let share = *shares.get(i as usize).ok_or(Error::InvalidAmount)?;
+                let share = shares.get(i).ok_or(Error::InvalidAmount)?;
                 recipients.push_back(funder);
                 recipient_amounts.push_back(share);
             }
@@ -757,10 +824,14 @@ impl PaymentDistributor {
             return Err(Error::InvalidAmount);
         }
 
-        let fee_bps_u32 = parse_fee_bps(amounts.get(3).ok_or(Error::InvalidAmount)?)?;
+        let default_fee_bps = parse_fee_bps(amounts.get(3).ok_or(Error::InvalidAmount)?)?;
         let paid_amount = amounts.get(0).ok_or(Error::InvalidAmount)?;
         let investor_amount = amounts.get(2).ok_or(Error::InvalidAmount)?;
         let state = get_distribution_state(&env, &escrow_contract, &invoice_id);
+        let payment_volume = paid_amount
+            .checked_sub(state.paid_distributed)
+            .ok_or(Error::InvalidAmount)?;
+        let fee_bps_u32 = select_fee_tier(&env, payment_volume, default_fee_bps);
 
         compute_split(
             paid_amount,
@@ -789,7 +860,9 @@ impl PaymentDistributor {
         admin.require_auth();
 
         let token_client = token::Client::new(&env, &token);
-        let balance = token_client.balance(&env.current_contract_address());
+        // Issue #702: dust is the unreserved residual, not the whole holding.
+        let balance = token_client.balance(&env.current_contract_address())
+            - storage::get_token_reserved(&env, &token);
         if balance <= 0 {
             return Err(Error::NothingToSweep);
         }
@@ -800,6 +873,72 @@ impl PaymentDistributor {
 
         events::dust_swept(&env, &admin, &token, &fee_recipient, balance);
         Ok(balance)
+    }
+
+    /// Issue #702: earmark `amount` of the unreserved `token` balance for one
+    /// invoice. The escrow calls this after depositing, so the funds are
+    /// attributed to the invoice and cannot be refunded or swept as another
+    /// invoice's surplus. Fails with `InsufficientBalance` when the unreserved
+    /// balance is smaller than `amount`.
+    pub fn reserve_for_invoice(
+        env: Env,
+        escrow_contract: Address,
+        token: Address,
+        invoice_id: Symbol,
+        amount: i128,
+    ) -> Result<(), Error> {
+        acquire_lock(&env)?;
+        storage::get_admin(&env).ok_or(Error::NotInit)?;
+        escrow_contract.require_auth();
+        if let Some(whitelisted) = storage::get_escrow_contract(&env) {
+            if whitelisted != escrow_contract {
+                return Err(Error::UnauthorizedEscrow);
+            }
+        }
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        let token_client = token::Client::new(&env, &token);
+        let unreserved = token_client.balance(&env.current_contract_address())
+            - storage::get_token_reserved(&env, &token);
+        if unreserved < amount {
+            return Err(Error::InsufficientBalance);
+        }
+        storage::add_invoice_reserve(&env, &escrow_contract, &token, &invoice_id, amount)
+            .ok_or(Error::Overflow)?;
+        release_lock(&env);
+        Ok(())
+    }
+
+    /// Issue #702: return only the invoice's own remaining reserve to the
+    /// escrow. Calling it again returns `NothingToRefund`.
+    pub fn refund_invoice_excess(
+        env: Env,
+        escrow_contract: Address,
+        token: Address,
+        invoice_id: Symbol,
+    ) -> Result<i128, Error> {
+        acquire_lock(&env)?;
+        storage::get_admin(&env).ok_or(Error::NotInit)?;
+        escrow_contract.require_auth();
+        if let Some(whitelisted) = storage::get_escrow_contract(&env) {
+            if whitelisted != escrow_contract {
+                return Err(Error::UnauthorizedEscrow);
+            }
+        }
+        let remaining = storage::get_invoice_reserve(&env, &escrow_contract, &token, &invoice_id);
+        if remaining <= 0 {
+            return Err(Error::NothingToRefund);
+        }
+        storage::release_invoice_reserve(&env, &escrow_contract, &token, &invoice_id, remaining);
+        token::Client::new(&env, &token).transfer(
+            &env.current_contract_address(),
+            &escrow_contract,
+            &remaining,
+        );
+        events::excess_refunded(&env, &escrow_contract, &token, &invoice_id, remaining);
+        release_lock(&env);
+        Ok(remaining)
     }
 
     /// Issue #482: automated refund fallback for excess funds.
@@ -818,11 +957,11 @@ impl PaymentDistributor {
     /// to the platform. Only the escrow bound to the distribution is allowed to
     /// call it, and the call must be authorized by that escrow.
     ///
-    /// Note this returns the full remaining balance of `token`, not a
-    /// per-invoice remainder: the distributor does not track deposits per
-    /// invoice, so it cannot attribute a surplus to a specific one. Callers
-    /// should only invoke it when no other distribution is in flight, which is
-    /// the case at the end of an escrow's settlement.
+    /// Note this returns the full *unreserved* balance of `token`. Amounts an
+    /// escrow earmarked with `reserve_for_invoice` stay in the distributor
+    /// (Issue #702); use `refund_invoice_excess` to recover one invoice's own
+    /// reserve. Without reservations the whole balance is returned, so callers
+    /// should only invoke this when no other distribution is in flight.
     ///
     /// Returns the amount refunded.
     pub fn refund_excess(
@@ -844,7 +983,10 @@ impl PaymentDistributor {
 
         let contract_addr = env.current_contract_address();
         let token_client = token::Client::new(&env, &token);
-        let balance = token_client.balance(&contract_addr);
+        // Issue #702: only the unreserved balance is surplus; amounts reserved
+        // for pending invoice payouts stay put.
+        let balance =
+            token_client.balance(&contract_addr) - storage::get_token_reserved(&env, &token);
         if balance <= 0 {
             return Err(Error::NothingToRefund);
         }
@@ -899,9 +1041,196 @@ impl PaymentDistributor {
 
         Ok(())
     }
+
+    // ---------- Issue #753: Partial-failure recovery ----------
+
+    pub fn distribute_with_recovery(
+        env: Env,
+        caller: Address,
+        payout_id: soroban_sdk::BytesN<32>,
+        token_addr: Address,
+        recipients: Vec<(Address, i128)>,
+    ) -> Result<PayoutReceipt, Error> {
+        caller.require_auth();
+        if recipients.is_empty() {
+            return Err(Error::EmptyBatch);
+        }
+        let key = types::StorageKey::PayoutRec(payout_id.clone());
+        if env.storage().persistent().has(&key) {
+            return Err(Error::AlreadyInit);
+        }
+
+        let token_client = token::Client::new(&env, &token_addr);
+        let contract_addr = env.current_contract_address();
+        let mut results = Vec::new(&env);
+        let mut total_paid: i128 = 0;
+        let mut all_succeeded = true;
+
+        for (recipient, amount) in recipients.iter() {
+            if amount <= 0 {
+                all_succeeded = false;
+                results.push_back(PayoutStatus {
+                    recipient,
+                    amount,
+                    paid: false,
+                    failure_reason: Some(Symbol::new(&env, "invalid_amount")),
+                });
+                continue;
+            }
+            let bal = token_client.balance(&contract_addr);
+            if bal < amount {
+                all_succeeded = false;
+                results.push_back(PayoutStatus {
+                    recipient,
+                    amount,
+                    paid: false,
+                    failure_reason: Some(Symbol::new(&env, "insufficient_balance")),
+                });
+                continue;
+            }
+            token_client.transfer(&contract_addr, &recipient, &amount);
+            total_paid = total_paid.checked_add(amount).ok_or(Error::Overflow)?;
+            results.push_back(PayoutStatus {
+                recipient,
+                amount,
+                paid: true,
+                failure_reason: None,
+            });
+        }
+
+        let receipt = PayoutReceipt {
+            payout_id,
+            results,
+            total_paid,
+            all_succeeded,
+        };
+        env.storage().persistent().set(&key, &receipt);
+        Ok(receipt)
+    }
+
+    pub fn retry_payout(
+        env: Env,
+        caller: Address,
+        payout_id: soroban_sdk::BytesN<32>,
+        token_addr: Address,
+        recipient_index: u32,
+    ) -> Result<PayoutStatus, Error> {
+        caller.require_auth();
+        let key = types::StorageKey::PayoutRec(payout_id);
+        let mut receipt: PayoutReceipt = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(Error::PayoutNotFound)?;
+        let mut entry = receipt
+            .results
+            .get(recipient_index)
+            .ok_or(Error::InvalidSplit)?;
+        if entry.paid {
+            return Err(Error::AlreadyDistributed);
+        }
+
+        let token_client = token::Client::new(&env, &token_addr);
+        let contract_addr = env.current_contract_address();
+        let bal = token_client.balance(&contract_addr);
+        if bal < entry.amount {
+            return Err(Error::InsufficientBalance);
+        }
+
+        token_client.transfer(&contract_addr, &entry.recipient, &entry.amount);
+        entry.paid = true;
+        entry.failure_reason = None;
+        receipt.results.set(recipient_index, entry.clone());
+        receipt.total_paid = receipt
+            .total_paid
+            .checked_add(entry.amount)
+            .ok_or(Error::Overflow)?;
+        receipt.all_succeeded = receipt.results.iter().all(|r| r.paid);
+        env.storage().persistent().set(&key, &receipt);
+        Ok(entry)
+    }
+
+    pub fn get_payout_status(
+        env: Env,
+        payout_id: soroban_sdk::BytesN<32>,
+    ) -> Option<PayoutReceipt> {
+        env.storage()
+            .persistent()
+            .get(&types::StorageKey::PayoutRec(payout_id))
+    }
 }
 
+#[cfg(test)]
+mod recovery_test {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+    use soroban_sdk::{BytesN, Env};
+
+    #[test]
+    fn test_partial_failure_and_independent_retry() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let cid = env.register(PaymentDistributor, ());
+        let client = PaymentDistributorClient::new(&env, &cid);
+
+        let admin = Address::generate(&env);
+        let r1 = Address::generate(&env);
+        let r2 = Address::generate(&env);
+        let token_addr = env
+            .register_stellar_asset_contract_v2(admin.clone())
+            .address();
+        let token_admin = token::StellarAssetClient::new(&env, &token_addr);
+        token_admin.mint(&cid, &600i128);
+
+        let payout_id = BytesN::from_array(&env, &[9u8; 32]);
+        let mut reqs = Vec::new(&env);
+        reqs.push_back((r1.clone(), 500i128));
+        reqs.push_back((r2.clone(), 400i128));
+
+        let receipt = client.distribute_with_recovery(&admin, &payout_id, &token_addr, &reqs);
+        assert!(!receipt.all_succeeded);
+        assert_eq!(receipt.total_paid, 500);
+        assert!(receipt.results.get(0).unwrap().paid);
+        assert!(!receipt.results.get(1).unwrap().paid);
+
+        // Retrying completed recipient 0 fails with AlreadyDistributed
+        assert_eq!(
+            client.try_retry_payout(&admin, &payout_id, &token_addr, &0u32),
+            Err(Ok(Error::AlreadyDistributed))
+        );
+
+        // Top up and retry recipient 1
+        token_admin.mint(&cid, &300i128);
+        let retried = client.retry_payout(&admin, &payout_id, &token_addr, &1u32);
+        assert!(retried.paid);
+        assert!(client.get_payout_status(&payout_id).unwrap().all_succeeded);
+    }
+}
+
+#[cfg(test)]
+mod auth_tests;
+#[cfg(test)]
+mod event_schema_tests;
 #[cfg(test)]
 mod integration_test;
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod test_fee_promotion;
+
+#[cfg(test)]
+mod refund_origin_tests;
+
+#[cfg(test)]
+mod reserve_tests;
+
+#[cfg(test)]
+mod benchmarks;
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

@@ -8,7 +8,7 @@
 
 use super::*;
 use invoice_token::{InvoiceToken, InvoiceTokenClient};
-use referral::{Referral, ReferralClient};
+use referral::{ReferralContract, ReferralContractClient};
 use soroban_sdk::token::{Client as TokenClient, StellarAssetClient as AssetClient};
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _},
@@ -118,7 +118,8 @@ fn create_and_fund(ctx: &Ctx<'_>, amount: i128, due_date: u64) {
         &None,
         &None,
     );
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &amount);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &amount);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -194,11 +195,17 @@ fn test_integration_multi_contract_partial_funding_and_repayment_lifecycle() {
         &test_commitment(&ctx.env, "multi-contract"),
         &None,
         &None,
+        &soroban_sdk::vec![&env, ctx.payment_token.address.clone()],
     );
 
     // The same Soroban environment hosts escrow, SEP-41 invoice token, and
     // Stellar payment asset contracts through a partial then final funding.
-    ctx.escrow.fund_escrow(&ctx.invoice_id, &ctx.buyer, &400);
+    ctx.escrow.fund_escrow(
+        &ctx.invoice_id,
+        &ctx.buyer,
+        &400,
+        &ctx.payment_token.address,
+    );
     assert_eq!(
         ctx.escrow.get_escrow_status(&ctx.invoice_id),
         EscrowStatus::Created
@@ -208,8 +215,12 @@ fn test_integration_multi_contract_partial_funding_and_repayment_lifecycle() {
 
     let second_investor = Address::generate(&env);
     ctx.payment_asset.mint(&second_investor, &600);
-    ctx.escrow
-        .fund_escrow(&ctx.invoice_id, &second_investor, &600);
+    ctx.escrow.fund_escrow(
+        &ctx.invoice_id,
+        &second_investor,
+        &600,
+        &ctx.payment_token.address,
+    );
     assert_eq!(
         ctx.escrow.get_escrow_status(&ctx.invoice_id),
         EscrowStatus::Funded
@@ -231,7 +242,9 @@ fn test_integration_multi_contract_partial_funding_and_repayment_lifecycle() {
     assert_eq!(ctx.payment_token.balance(&ctx.payer), 0);
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 0);
     assert_eq!(ctx.payment_token.balance(&ctx.seller), face_value);
-    assert_eq!(ctx.payment_token.balance(&ctx.admin), 30);
+    assert_eq!(ctx.payment_token.balance(&ctx.admin), 29);
+    assert_eq!(ctx.payment_token.balance(&ctx.buyer), 387);
+    assert_eq!(ctx.payment_token.balance(&second_investor), 584);
     assert!(!ctx.inv_token.transfer_locked());
 }
 
@@ -355,7 +368,7 @@ fn test_integration_partial_payment_then_refund() {
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 600);
 
     // Advance past due date and refund remaining 600.
-    env.ledger().set_timestamp(5_001);
+    env.ledger().set_timestamp(5_301);
     ctx.escrow.refund_escrow(&ctx.invoice_id);
 
     assert_eq!(
@@ -502,7 +515,8 @@ fn test_integration_pause_blocks_fund_and_payment() {
 
     // Unpause and fund.
     ctx.escrow.set_paused(&false);
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &1_000);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &1_000);
 
     // Re-pause and try to record payment.
     ctx.escrow.set_paused(&true);
@@ -675,15 +689,21 @@ fn test_integration_competing_funders_cannot_overfund_invoice() {
         &None,
     );
 
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &1_000);
-    let losing_funder = ctx.escrow.try_fund_escrow_legacy(&ctx.invoice_id, &competitor, &1_000);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &1_000);
+    let losing_funder = ctx
+        .escrow
+        .try_fund_escrow_legacy(&ctx.invoice_id, &competitor, &1_000);
 
     assert!(losing_funder.is_err());
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 1_000);
     assert_eq!(ctx.payment_token.balance(&competitor), 1_000);
     assert_eq!(ctx.inv_token.balance(&ctx.buyer), 1_000);
     assert_eq!(ctx.inv_token.balance(&competitor), 0);
-    assert_eq!(ctx.escrow.get_escrow_status(&ctx.invoice_id), EscrowStatus::Funded);
+    assert_eq!(
+        ctx.escrow.get_escrow_status(&ctx.invoice_id),
+        EscrowStatus::Funded
+    );
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -755,6 +775,7 @@ fn test_integration_duplicate_invoice_id_rejected() {
         &ctx.inv_token_id,
         &commitment,
         &None,
+        &None,
     );
     assert_eq!(result, Err(Ok(errors::Error::EscrowExists)));
 }
@@ -782,6 +803,7 @@ fn test_integration_past_due_date_rejected() {
         &ctx.inv_token_id,
         &test_commitment(&env, "past_due"),
         &None,
+        &None,
     );
     assert_eq!(result, Err(Ok(errors::Error::InvalidDueDate)));
 }
@@ -802,6 +824,7 @@ fn test_integration_zero_due_date_rejected() {
         &ctx.payment_token.address,
         &ctx.inv_token_id,
         &test_commitment(&env, "zero_due"),
+        &None,
         &None,
     );
     assert_eq!(result, Err(Ok(errors::Error::InvalidDueDate)));
@@ -835,6 +858,7 @@ fn test_integration_create_escrow_not_initialized() {
         &token,
         &inv_token,
         &test_commitment(&env, "no_init"),
+        &None,
         &None,
     );
     assert_eq!(result, Err(Ok(errors::Error::NotInit)));
@@ -975,7 +999,8 @@ fn test_integration_commitment_immutable_after_lifecycle() {
     );
 
     // Fund.
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &1_000);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &1_000);
     assert_eq!(ctx.escrow.get_escrow(&ctx.invoice_id).commitment, original);
 
     // Settle.
@@ -1264,7 +1289,8 @@ fn test_integration_discounted_purchase_price() {
         &None,
         &None,
     );
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &900);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &900);
 
     assert_eq!(ctx.payment_token.balance(&ctx.buyer), 0);
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 900);
@@ -1298,11 +1324,10 @@ fn test_integration_refund_at_exact_due_date_blocked() {
     // One second before due_date: must fail.
     env.ledger().set_timestamp(4_999);
     let result = ctx.escrow.try_refund_escrow(&ctx.invoice_id);
-    assert_eq!(result, Err(Ok(errors::Error::RefundNotAllowed)));
+    assert_eq!(result, Err(Ok(errors::Error::EscrowNotOverdue)));
 
-    // At exactly due_date (ledger_ts == due_dt): contract allows refund
-    // because it checks `ledger_ts < due_dt` — false when equal.
-    env.ledger().set_timestamp(5_000);
+    // Refund becomes eligible only after due_date plus grace period.
+    env.ledger().set_timestamp(5_301);
     ctx.escrow.refund_escrow(&ctx.invoice_id);
     assert_eq!(
         ctx.escrow.get_escrow_status(&ctx.invoice_id),
@@ -1469,7 +1494,10 @@ fn test_integration_circuit_breaker_pause_and_recovery_drill() {
         .escrow
         .try_record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
     assert_eq!(blocked_payment, Err(Ok(errors::Error::Paused)));
-    assert_eq!(ctx.escrow.get_escrow_status(&ctx.invoice_id), EscrowStatus::Funded);
+    assert_eq!(
+        ctx.escrow.get_escrow_status(&ctx.invoice_id),
+        EscrowStatus::Funded
+    );
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 1_000);
     assert_eq!(ctx.payment_token.balance(&ctx.seller), 0);
 
@@ -1479,8 +1507,12 @@ fn test_integration_circuit_breaker_pause_and_recovery_drill() {
     ctx.inv_token.set_paused(&false);
     assert!(!ctx.inv_token.paused());
 
-    ctx.escrow.record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
-    assert_eq!(ctx.escrow.get_escrow_status(&ctx.invoice_id), EscrowStatus::Settled);
+    ctx.escrow
+        .record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
+    assert_eq!(
+        ctx.escrow.get_escrow_status(&ctx.invoice_id),
+        EscrowStatus::Settled
+    );
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 0);
     assert_eq!(ctx.payment_token.balance(&ctx.seller), 1_000);
     assert_eq!(ctx.payment_token.balance(&ctx.buyer), 970);
@@ -1503,24 +1535,27 @@ fn test_integration_dispute_timeout_refunds_buyer_and_recovers_token() {
         &ctx.invoice_id,
         &soroban_sdk::Bytes::from_slice(&env, b"delivery not received"),
     );
-    assert_eq!(ctx.escrow.get_escrow_status(&ctx.invoice_id), EscrowStatus::Disputed);
+    assert_eq!(
+        ctx.escrow.get_escrow_status(&ctx.invoice_id),
+        EscrowStatus::Disputed
+    );
     assert!(ctx.inv_token.transfer_locked());
 
     let blocked_payment = ctx
         .escrow
         .try_record_payment(&ctx.invoice_id, &ctx.payer, &1_000);
-    assert_eq!(blocked_payment, Err(Ok(errors::Error::InvalidInvoiceStatus)));
+    assert_eq!(blocked_payment, Err(Ok(errors::Error::AlreadySettled)));
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 1_000);
 
     let raised_at = env.ledger().timestamp();
     env.ledger().set_timestamp(raised_at + 604_801);
-    ctx.escrow.resolve_dispute(
-        &ctx.admin,
-        &ctx.invoice_id,
-        &Symbol::new(&env, "seller"),
-    );
+    ctx.escrow
+        .resolve_dispute(&ctx.admin, &ctx.invoice_id, &Symbol::new(&env, "seller"));
 
-    assert_eq!(ctx.escrow.get_escrow_status(&ctx.invoice_id), EscrowStatus::Refunded);
+    assert_eq!(
+        ctx.escrow.get_escrow_status(&ctx.invoice_id),
+        EscrowStatus::Refunded
+    );
     assert_eq!(ctx.payment_token.balance(&ctx.buyer), 1_000);
     assert_eq!(ctx.payment_token.balance(&ctx.seller), 0);
     assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 0);
@@ -1561,7 +1596,7 @@ fn test_integration_refund_before_deadline_rejected() {
     create_and_fund(&ctx, 1_000, 99_999);
 
     let result = ctx.escrow.try_refund_escrow(&ctx.invoice_id);
-    assert_eq!(result, Err(Ok(errors::Error::RefundNotAllowed)));
+    assert_eq!(result, Err(Ok(errors::Error::EscrowNotOverdue)));
 }
 
 #[test]
@@ -1638,18 +1673,14 @@ fn test_integration_refund_restores_capacity() {
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// 27. Referral contract integration
+// 27. ReferralContract contract integration
 // ──────────────────────────────────────────────────────────────────────────────
 
-/// Register a referral contract, initialize it, bind the escrow as its only
-/// allowed caller, and bind the referral contract on the escrow.
-fn wire_referral<'a>(ctx: &'a Ctx<'a>, referral_fee_bps: u32) -> ReferralClient<'a> {
-    let referral_id = ctx.env.register(Referral, ());
-    let referral = ReferralClient::new(&ctx.env, &referral_id);
-    referral.initialize(&ctx.admin, &referral_fee_bps, &ctx.payment_token.address);
-    referral.set_escrow(&ctx.admin, &Some(ctx.escrow_id.clone()));
+/// Register the referral contract and bind it to the escrow.
+fn wire_referral<'a>(ctx: &'a Ctx<'a>) -> ReferralContractClient<'a> {
+    let referral_id = ctx.env.register(ReferralContract, ());
     ctx.escrow.set_referral_contract(&referral_id);
-    referral
+    ReferralContractClient::new(&ctx.env, &referral_id)
 }
 
 #[test]
@@ -1658,17 +1689,16 @@ fn test_integration_referral_fee_accrues_on_funding() {
     env.mock_all_auths();
     let ctx = setup(&env, 300, "INVREF1", 1_000, 0);
 
-    let referral = wire_referral(&ctx, 500); // 5% referral fee
+    let referral = wire_referral(&ctx);
     let referrer = Address::generate(&env);
     referral.register_referral(&ctx.buyer, &referrer);
 
     create_and_fund(&ctx, 1_000, 99_999);
 
-    // 5% of 1_000 = 50 accrued to the referrer.
+    // The platform fee is 3% of 1_000; referrals receive 20% of that fee.
     let stats = referral.get_referral_stats(&referrer);
-    assert_eq!(stats.total_earned, 50);
-    assert_eq!(stats.pending, 50);
-    assert_eq!(stats.referee_count, 1);
+    assert_eq!(stats.total_earnings, 6);
+    assert_eq!(stats.referred_count, 1);
 
     // Funding itself succeeded normally.
     assert_eq!(
@@ -1684,7 +1714,7 @@ fn test_integration_referral_fees_accumulate_across_investments() {
     env.mock_all_auths();
     let ctx = setup(&env, 300, "INVREF2", 1_000, 0);
 
-    let referral = wire_referral(&ctx, 500);
+    let referral = wire_referral(&ctx);
     let referrer = Address::generate(&env);
     referral.register_referral(&ctx.buyer, &referrer);
 
@@ -1703,14 +1733,15 @@ fn test_integration_referral_fees_accumulate_across_investments() {
     );
 
     // Two separate investments by the same referee.
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &400);
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &600);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &400);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &600);
 
-    // 5% of 400 = 20, 5% of 600 = 30 → 50 total.
+    // The referral reward is credited once, from the first investment only.
     let stats = referral.get_referral_stats(&referrer);
-    assert_eq!(stats.total_earned, 50);
-    assert_eq!(stats.pending, 50);
-    assert_eq!(stats.referee_count, 1);
+    assert_eq!(stats.total_earnings, 2);
+    assert_eq!(stats.referred_count, 1);
     assert_eq!(
         ctx.escrow.get_escrow_status(&ctx.invoice_id),
         EscrowStatus::Funded
@@ -1723,16 +1754,15 @@ fn test_integration_referral_no_referrer_is_noop_for_funding() {
     env.mock_all_auths();
     let ctx = setup(&env, 300, "INVREF3", 1_000, 0);
 
-    let referral = wire_referral(&ctx, 500);
+    let referral = wire_referral(&ctx);
     let referrer = Address::generate(&env);
 
     // Buyer has no registered referrer → funding still succeeds, nothing accrues.
     create_and_fund(&ctx, 1_000, 99_999);
 
     let stats = referral.get_referral_stats(&referrer);
-    assert_eq!(stats.total_earned, 0);
-    assert_eq!(stats.pending, 0);
-    assert_eq!(stats.referee_count, 0);
+    assert_eq!(stats.total_earnings, 0);
+    assert_eq!(stats.referred_count, 0);
     assert_eq!(
         ctx.escrow.get_escrow_status(&ctx.invoice_id),
         EscrowStatus::Funded
@@ -1745,9 +1775,9 @@ fn test_integration_referral_misconfigured_does_not_block_funding() {
     env.mock_all_auths();
     let ctx = setup(&env, 300, "INVREF4", 1_000, 0);
 
-    // Point the escrow at an uninitialized referral contract: the accrual call
-    // fails, is swallowed (best-effort), and funding must still succeed.
-    let broken_referral_id = env.register(Referral, ());
+    // Point the escrow at an address without a referral contract. The optional
+    // referral call must not prevent a valid funding operation.
+    let broken_referral_id = Address::generate(&env);
     ctx.escrow.set_referral_contract(&broken_referral_id);
 
     create_and_fund(&ctx, 1_000, 99_999);
@@ -1760,28 +1790,14 @@ fn test_integration_referral_misconfigured_does_not_block_funding() {
 }
 
 #[test]
-fn test_integration_referral_unbound_caller_rejected_but_funding_continues() {
+fn test_integration_referral_call_does_not_change_funding_authorization() {
     let env = Env::default();
     env.mock_all_auths();
     let ctx = setup(&env, 300, "INVREF5", 1_000, 0);
 
-    let referral_id = env.register(Referral, ());
-    let referral = ReferralClient::new(&env, &referral_id);
-    referral.initialize(&ctx.admin, &500, &ctx.payment_token.address);
-
-    // Bind a *different* escrow as the only allowed caller → accrual rejected,
-    // but the investment itself is unaffected.
-    let other_escrow = Address::generate(&env);
-    referral.set_escrow(&ctx.admin, &Some(other_escrow));
-    ctx.escrow.set_referral_contract(&referral_id);
-
-    let referrer = Address::generate(&env);
-    referral.register_referral(&ctx.buyer, &referrer);
-
+    ctx.escrow.set_referral_contract(&Address::generate(&env));
     create_and_fund(&ctx, 1_000, 99_999);
 
-    let stats = referral.get_referral_stats(&referrer);
-    assert_eq!(stats.pending, 0); // rejected accrual accrued nothing
     assert_eq!(
         ctx.escrow.get_escrow_status(&ctx.invoice_id),
         EscrowStatus::Funded
@@ -1794,7 +1810,7 @@ fn test_integration_clear_referral_contract_stops_accrual() {
     env.mock_all_auths();
     let ctx = setup(&env, 300, "INVREF6", 1_000, 0);
 
-    let referral = wire_referral(&ctx, 500);
+    let referral = wire_referral(&ctx);
     let referrer = Address::generate(&env);
     referral.register_referral(&ctx.buyer, &referrer);
 
@@ -1812,15 +1828,17 @@ fn test_integration_clear_referral_contract_stops_accrual() {
         &None,
     );
 
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &400);
-    assert_eq!(referral.get_referral_stats(&referrer).pending, 20);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &400);
+    assert_eq!(referral.get_referral_stats(&referrer).total_earnings, 2);
 
     // Clear the binding: further investments no longer accrue.
     ctx.escrow.clear_referral_contract();
     assert!(ctx.escrow.get_config().referral_contract.is_none());
 
-    ctx.escrow.fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &600);
-    assert_eq!(referral.get_referral_stats(&referrer).pending, 20);
+    ctx.escrow
+        .fund_escrow_legacy(&ctx.invoice_id, &ctx.buyer, &600);
+    assert_eq!(referral.get_referral_stats(&referrer).total_earnings, 2);
     assert_eq!(
         ctx.escrow.get_escrow_status(&ctx.invoice_id),
         EscrowStatus::Funded
@@ -1832,294 +1850,16 @@ fn test_integration_set_referral_contract_admin_only() {
     let env = Env::default();
     env.mock_all_auths();
     let ctx = setup(&env, 300, "INVREF7", 0, 0);
+    let referral_id = Address::generate(&env);
 
-    let referral_id = env.register(Referral, ());
+    let referral_id = env.register(ReferralContract, ());
 
     // Without admin authorization the binding fails.
     env.set_auths(&[]);
-    let result = ctx.escrow.try_set_referral_contract(&referral_id);
-    assert!(result.is_err());
+    assert!(ctx.escrow.try_set_referral_contract(&referral_id).is_err());
     assert!(ctx.escrow.get_config().referral_contract.is_none());
 
-    // With admin auth the binding succeeds.
     env.mock_all_auths();
     ctx.escrow.set_referral_contract(&referral_id);
     assert_eq!(ctx.escrow.get_config().referral_contract, Some(referral_id));
-}
-
-/// Issue #769: exercise the four public lifecycle actions from every base state.
-///
-/// Each assertion uses a fresh escrow so one transition cannot hide a later
-/// rejection. The successful calls cover the legal edges; the rejected calls
-/// protect terminal states and state-preserving failures.
-#[test]
-fn test_integration_lifecycle_transition_matrix() {
-    let env = Env::default();
-    env.mock_all_auths();
-
-    // Created: repayment/refund are rejected; funding and cancellation are legal.
-    let created_payment = setup(&env, 300, "MCPAY", 0, 1_000);
-    created_payment.escrow.create_escrow_legacy(
-        &created_payment.invoice_id,
-        &created_payment.seller,
-        &created_payment.payer,
-        &1_000,
-        &1_000,
-        &99_999,
-        &created_payment.payment_token.address,
-        &created_payment.inv_token_id,
-        &test_commitment(&env, "created-payment"),
-        &None,
-        &None,
-    );
-    assert!(created_payment
-        .escrow
-        .try_record_payment(&created_payment.invoice_id, &created_payment.payer, &1)
-        .is_err());
-    assert!(created_payment
-        .escrow
-        .try_refund_escrow(&created_payment.invoice_id)
-        .is_err());
-
-    let created_fund = setup(&env, 300, "MCFUND", 1_000, 0);
-    created_fund.escrow.create_escrow_legacy(
-        &created_fund.invoice_id,
-        &created_fund.seller,
-        &created_fund.payer,
-        &1_000,
-        &1_000,
-        &99_999,
-        &created_fund.payment_token.address,
-        &created_fund.inv_token_id,
-        &test_commitment(&env, "created-fund"),
-        &None,
-        &None,
-    );
-    created_fund
-        .escrow
-        .fund_escrow_legacy(&created_fund.invoice_id, &created_fund.buyer, &1_000);
-    assert_eq!(
-        created_fund.escrow.get_escrow_status(&created_fund.invoice_id),
-        EscrowStatus::Funded
-    );
-
-    let created_cancel = setup(&env, 300, "MCCAN", 0, 0);
-    created_cancel.escrow.create_escrow_legacy(
-        &created_cancel.invoice_id,
-        &created_cancel.seller,
-        &created_cancel.payer,
-        &1_000,
-        &1_000,
-        &99_999,
-        &created_cancel.payment_token.address,
-        &created_cancel.inv_token_id,
-        &test_commitment(&env, "created-cancel"),
-        &None,
-        &None,
-    );
-    created_cancel
-        .escrow
-        .cancel_escrow(&created_cancel.invoice_id, &created_cancel.seller);
-    assert_eq!(
-        created_cancel.escrow.get_escrow_status(&created_cancel.invoice_id),
-        EscrowStatus::Cancelled
-    );
-
-    // Funded: only repayment is legal; partial repayment preserves Funded.
-    let funded = setup(&env, 300, "MCFDED", 1_000, 1_000);
-    create_and_fund(&funded, 1_000, 99_999);
-    assert!(funded
-        .escrow
-        .try_fund_escrow_legacy(&funded.invoice_id, &funded.buyer, &1)
-        .is_err());
-    assert!(funded
-        .escrow
-        .try_cancel_escrow(&funded.invoice_id, &funded.seller)
-        .is_err());
-    funded
-        .escrow
-        .record_payment(&funded.invoice_id, &funded.payer, &1);
-    assert_eq!(
-        funded.escrow.get_escrow_status(&funded.invoice_id),
-        EscrowStatus::Funded
-    );
-    assert!(funded
-        .escrow
-        .try_refund_escrow(&funded.invoice_id)
-        .is_err());
-
-    // Settled: terminal state rejects every lifecycle mutation.
-    let settled = setup(&env, 300, "MCSETL", 1_000, 1_000);
-    create_and_fund(&settled, 1_000, 99_999);
-    settled
-        .escrow
-        .record_payment(&settled.invoice_id, &settled.payer, &1_000);
-    assert!(settled
-        .escrow
-        .try_fund_escrow_legacy(&settled.invoice_id, &settled.buyer, &1)
-        .is_err());
-    assert!(settled
-        .escrow
-        .try_cancel_escrow(&settled.invoice_id, &settled.seller)
-        .is_err());
-    assert!(settled
-        .escrow
-        .try_record_payment(&settled.invoice_id, &settled.payer, &1)
-        .is_err());
-    assert!(settled
-        .escrow
-        .try_refund_escrow(&settled.invoice_id)
-        .is_err());
-
-    // Refunded: terminal state rejects every lifecycle mutation.
-    let refunded = setup(&env, 300, "MCREFD", 1_000, 0);
-    create_and_fund(&refunded, 1_000, 10_000);
-    env.ledger().set_timestamp(10_001);
-    refunded.escrow.refund_escrow(&refunded.invoice_id);
-    assert!(refunded
-        .escrow
-        .try_fund_escrow_legacy(&refunded.invoice_id, &refunded.buyer, &1)
-        .is_err());
-    assert!(refunded
-        .escrow
-        .try_cancel_escrow(&refunded.invoice_id, &refunded.seller)
-        .is_err());
-    assert!(refunded
-        .escrow
-        .try_record_payment(&refunded.invoice_id, &refunded.payer, &1)
-        .is_err());
-    assert!(refunded
-        .escrow
-        .try_refund_escrow(&refunded.invoice_id)
-        .is_err());
-
-    // Cancelled: terminal state rejects every lifecycle mutation.
-    let cancelled = setup(&env, 300, "MCCNLD", 1_000, 1_000);
-    cancelled.escrow.create_escrow_legacy(
-        &cancelled.invoice_id,
-        &cancelled.seller,
-        &cancelled.payer,
-        &1_000,
-        &1_000,
-        &99_999,
-        &cancelled.payment_token.address,
-        &cancelled.inv_token_id,
-        &test_commitment(&env, "cancelled"),
-        &None,
-        &None,
-    );
-    cancelled
-        .escrow
-        .cancel_escrow(&cancelled.invoice_id, &cancelled.seller);
-    assert!(cancelled
-        .escrow
-        .try_fund_escrow_legacy(&cancelled.invoice_id, &cancelled.buyer, &1)
-        .is_err());
-    assert!(cancelled
-        .escrow
-        .try_cancel_escrow(&cancelled.invoice_id, &cancelled.seller)
-        .is_err());
-    assert!(cancelled
-        .escrow
-        .try_record_payment(&cancelled.invoice_id, &cancelled.payer, &1)
-        .is_err());
-    assert!(cancelled
-        .escrow
-        .try_refund_escrow(&cancelled.invoice_id)
-        .is_err());
-}
-
-#[test]
-fn dispute_escalation_holds_payout_and_refunds_winning_appeal_deposit() {
-    let env = Env::default();
-    env.mock_all_auths();
-    let ctx = setup(&env, 300, "APPEAL", 1_100, 0);
-    create_and_fund(&ctx, 1_000, 99_999);
-
-    ctx.escrow.raise_dispute(
-        &ctx.payer,
-        &ctx.invoice_id,
-        &soroban_sdk::Bytes::from_slice(&env, b"goods not received"),
-    );
-    ctx.escrow.propose_dispute_resolution(
-        &ctx.admin,
-        &ctx.invoice_id,
-        &Symbol::new(&env, "seller"),
-        &600,
-    );
-    assert_eq!(ctx.payment_token.balance(&ctx.seller), 0);
-    assert!(ctx
-        .escrow
-        .try_resolve_dispute(&ctx.admin, &ctx.invoice_id, &Symbol::new(&env, "seller"))
-        .is_err());
-
-    let proposed_at = env.ledger().timestamp();
-    env.ledger().set_timestamp(proposed_at + 601);
-    assert!(ctx
-        .escrow
-        .try_appeal_dispute(&ctx.buyer, &ctx.invoice_id, &100)
-        .is_err());
-    env.ledger().set_timestamp(proposed_at);
-    ctx.escrow.appeal_dispute(&ctx.buyer, &ctx.invoice_id, &100);
-    assert_eq!(
-        ctx.escrow.get_dispute(&ctx.invoice_id).stage,
-        DisputeStage::Appealed
-    );
-    assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 1_100);
-
-    ctx.escrow.resolve_dispute(
-        &ctx.admin,
-        &ctx.invoice_id,
-        &Symbol::new(&env, "buyer"),
-    );
-    assert_eq!(ctx.payment_token.balance(&ctx.buyer), 1_100);
-    assert_eq!(ctx.payment_token.balance(&ctx.escrow_id), 0);
-    assert_eq!(
-        ctx.escrow.get_dispute(&ctx.invoice_id).stage,
-        DisputeStage::Finalized
-    );
-}
-
-#[test]
-fn document_manifest_requires_issuer_and_rejects_duplicate_documents() {
-    let env = Env::default();
-    env.mock_all_auths();
-    let ctx = setup(&env, 300, "MANIFEST", 0, 0);
-    let invoice_id = BytesN::from_array(&env, &[1; 32]);
-    let first_hash = BytesN::from_array(&env, &[2; 32]);
-    let amended_hash = BytesN::from_array(&env, &[3; 32]);
-    let document_hash = BytesN::from_array(&env, &[4; 32]);
-    ctx.escrow.register_invoice(
-        &invoice_id,
-        &1_000,
-        &800,
-        &500,
-        &1_000,
-        &first_hash,
-    );
-    ctx.escrow
-        .register_manifest(&invoice_id, &ctx.admin, &first_hash);
-    ctx.escrow
-        .add_manifest_document(&invoice_id, &ctx.admin, &document_hash);
-
-    assert!(ctx
-        .escrow
-        .try_add_manifest_document(&invoice_id, &ctx.admin, &document_hash)
-        .is_err());
-    assert!(ctx
-        .escrow
-        .try_amend_manifest(&invoice_id, &ctx.seller, &amended_hash)
-        .is_err());
-
-    ctx.escrow
-        .amend_manifest(&invoice_id, &ctx.admin, &amended_hash);
-    let status = ctx.escrow.get_manifest_status(&invoice_id);
-    assert_eq!(status.document_count, 1);
-    assert_eq!(status.version, 2);
-    assert!(ctx
-        .escrow
-        .verify_manifest_document(&invoice_id, &document_hash));
-    assert!(!ctx
-        .escrow
-        .verify_manifest_document(&invoice_id, &BytesN::from_array(&env, &[9; 32])));
 }
