@@ -113,6 +113,37 @@ fn test_create_invoice_stores_thresholds() {
 }
 
 #[test]
+fn test_pause_blocks_funding_invoice_creation_and_contributions() {
+    let env = Env::default();
+    let f = setup(&env);
+    let id = invoice_id(&env, 99);
+    let investor = Address::generate(&env);
+    mint(&env, &f.token, &investor, 1_000);
+
+    f.client.set_paused(&true);
+    assert_eq!(
+        f.client
+            .try_create_invoice(&id, &f.seller, &1_000, &500, &1_500, &1000, &0, &None, &f.token,),
+        Err(Ok(Error::Paused))
+    );
+
+    f.client.set_paused(&false);
+    f.client.create_invoice(
+        &id, &f.seller, &1_000, &500, &1_500, &1000, &0, &None, &f.token,
+    );
+    f.client.set_paused(&true);
+    assert_eq!(
+        f.client.try_invest(&id, &investor, &500),
+        Err(Ok(Error::Paused))
+    );
+    assert_eq!(
+        f.client.try_top_up(&investor, &id, &100),
+        Err(Ok(Error::Paused))
+    );
+    assert_eq!(f.client.get_funding_status(&id).raised, 0);
+}
+
+#[test]
 fn test_invest_rejects_above_max_and_accepts_partial_up_to_capacity() {
     let env = Env::default();
     let f = setup(&env);
