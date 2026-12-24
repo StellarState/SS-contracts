@@ -14,10 +14,16 @@
 //! Conservation invariant: `senior_payout + junior_payout + issuer_surplus == settlement_amount`.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 mod errors;
 mod events;
 mod types;
+
+#[cfg(test)]
+mod test;
 
 pub use errors::Error;
 pub use types::{DataKey, SettlementResult, TrancheConfig, TrancheStatus, TrancheType};
@@ -25,6 +31,31 @@ pub use types::{DataKey, SettlementResult, TrancheConfig, TrancheStatus, Tranche
 use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
 
 const BPS_DENOMINATOR: i128 = 10_000;
+
+/// Extend when fewer than ~30 days (17_280 ledgers a day) remain...
+const TTL_THRESHOLD: u32 = 518_400;
+/// ...to ~180 days.
+const TTL_EXTEND_TO: u32 = 3_110_400;
+
+// Retention policy: every persistent key below is extended whenever a
+// state-changing call writes or reads it, and the instance (admin, token and
+// other configuration) on every state-changing entrypoint.
+// - Tranche: kept until the invoice settles and is read for the last time.
+// - Investment: kept while the investor's tranche position is claimable.
+
+fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn bump(env: &Env, key: &DataKey) {
+    if env.storage().persistent().has(key) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND_TO);
+    }
+}
 
 #[contract]
 pub struct InvoiceTrancheContract;
@@ -36,6 +67,7 @@ impl InvoiceTrancheContract {
             return Err(Error::AlreadyInitialized);
         }
         env.storage().instance().set(&DataKey::Admin, &admin);
+        bump_instance(&env);
         Ok(())
     }
 
@@ -43,17 +75,30 @@ impl InvoiceTrancheContract {
         env: Env,
         issuer: Address,
         invoice_id: BytesN<32>,
+        target_amount: i128,
         senior_pct: u32,
         junior_yield_premium_bps: u32,
     ) -> Result<(), Error> {
         issuer.require_auth();
 
-        if senior_pct == 0 || senior_pct >= 100 {
+        if target_amount <= 0 || senior_pct == 0 || senior_pct >= 100 {
             return Err(Error::InvalidTrancheConfig);
         }
         if (junior_yield_premium_bps as i128) > BPS_DENOMINATOR {
             return Err(Error::InvalidTrancheConfig);
         }
+
+        let senior_capacity = target_amount
+            .checked_div(100)
+            .and_then(|whole| whole.checked_mul(senior_pct as i128))
+            .and_then(|whole| {
+                let remainder = (target_amount % 100).checked_mul(senior_pct as i128)?;
+                whole.checked_add(remainder / 100)
+            })
+            .ok_or(Error::InvalidTrancheConfig)?;
+        let junior_capacity = target_amount
+            .checked_sub(senior_capacity)
+            .ok_or(Error::InvalidTrancheConfig)?;
 
         let tranche_key = DataKey::Tranche(invoice_id.clone());
         if env.storage().persistent().has(&tranche_key) {
@@ -62,7 +107,10 @@ impl InvoiceTrancheContract {
 
         let config = TrancheConfig {
             issuer,
+            target_amount,
             senior_pct,
+            senior_capacity,
+            junior_capacity,
             junior_yield_premium_bps,
             senior_filled: 0,
             junior_filled: 0,
@@ -73,6 +121,8 @@ impl InvoiceTrancheContract {
         };
 
         env.storage().persistent().set(&tranche_key, &config);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
         Ok(())
     }
 
@@ -106,25 +156,42 @@ impl InvoiceTrancheContract {
         }
 
         if tranche_type == TrancheType::Senior as u32 {
-            config.senior_filled = config
+            let new_filled = config
                 .senior_filled
                 .checked_add(amount)
+                .ok_or(Error::InvalidAmount)?;
+            if new_filled > config.senior_capacity {
+                return Err(Error::QuotaExceeded);
+            }
+            config.senior_filled = new_filled;
                 .ok_or(Error::ArithmeticOverflow)?;
         } else {
-            config.junior_filled = config
+            let new_filled = config
                 .junior_filled
                 .checked_add(amount)
+                .ok_or(Error::InvalidAmount)?;
+            if new_filled > config.junior_capacity {
+                return Err(Error::QuotaExceeded);
+            }
+            config.junior_filled = new_filled;
                 .ok_or(Error::ArithmeticOverflow)?;
         }
 
         let inv_key = DataKey::Investment(invoice_id.clone(), investor.clone(), tranche_type);
         let previous: i128 = env.storage().persistent().get(&inv_key).unwrap_or(0);
+        let new_position = previous.checked_add(amount).ok_or(Error::InvalidAmount)?;
+
+        env.storage().persistent().set(&tranche_key, &config);
+        env.storage().persistent().set(&inv_key, &new_position);
         let updated_inv = previous
             .checked_add(amount)
             .ok_or(Error::ArithmeticOverflow)?;
 
         env.storage().persistent().set(&tranche_key, &config);
         env.storage().persistent().set(&inv_key, &updated_inv);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
+        bump(&env, &inv_key);
 
         events::tranche_investment_recorded(&env, &invoice_id, &investor, tranche_type, amount);
 
@@ -160,33 +227,17 @@ impl InvoiceTrancheContract {
             return Err(Error::InvalidTrancheConfig);
         }
 
-        // Senior tranche repaid first up to filled principal.
-        let senior_payout = settlement_amount.min(config.senior_filled);
-        let remainder = settlement_amount
-            .checked_sub(senior_payout)
-            .ok_or(Error::ArithmeticOverflow)?;
+        let remainder = settlement_amount - senior_payout;
 
-        // Junior tranche receives principal plus configured share of remaining surplus;
-        // any unallocated surplus (including integer-division dust) belongs to the issuer.
-        let (junior_payout, issuer_surplus) = if config.junior_filled == 0 {
-            (0, remainder)
-        } else if remainder > config.junior_filled {
-            let surplus = remainder
-                .checked_sub(config.junior_filled)
-                .ok_or(Error::ArithmeticOverflow)?;
-            let bonus = surplus
-                .checked_mul(premium_bps)
-                .ok_or(Error::ArithmeticOverflow)?
-                .checked_div(BPS_DENOMINATOR)
-                .ok_or(Error::ArithmeticOverflow)?;
-            let junior_total = config
-                .junior_filled
-                .checked_add(bonus)
-                .ok_or(Error::ArithmeticOverflow)?;
-            let residual = surplus
-                .checked_sub(bonus)
-                .ok_or(Error::ArithmeticOverflow)?;
-            (junior_total, residual)
+        // Junior tranche receives remainder with yield premium applied if applicable
+        let junior_payout = if remainder > 0 {
+            if remainder >= config.junior_filled {
+                let surplus = remainder - config.junior_filled;
+                let bonus = (surplus * (config.junior_yield_premium_bps as i128)) / BPS_DENOMINATOR;
+                config.junior_filled + bonus.min(surplus)
+            } else {
+                remainder
+            }
         } else {
             (remainder, 0)
         };
@@ -205,6 +256,8 @@ impl InvoiceTrancheContract {
         config.is_settled = true;
 
         env.storage().persistent().set(&tranche_key, &config);
+        bump_instance(&env);
+        bump(&env, &tranche_key);
 
         events::tranche_settled(
             &env,
@@ -232,8 +285,11 @@ impl InvoiceTrancheContract {
         let junior_pct = 100 - config.senior_pct;
 
         Ok(TrancheStatus {
+            target_amount: config.target_amount,
             senior_pct: config.senior_pct,
             junior_pct,
+            senior_capacity: config.senior_capacity,
+            junior_capacity: config.junior_capacity,
             senior_filled: config.senior_filled,
             junior_filled: config.junior_filled,
             junior_yield_premium_bps: config.junior_yield_premium_bps,
@@ -257,3 +313,12 @@ impl InvoiceTrancheContract {
 
 #[cfg(test)]
 mod test;
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

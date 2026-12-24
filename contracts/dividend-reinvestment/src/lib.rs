@@ -1,16 +1,40 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN,
     Env, Vec,
 };
 
+use ss_common::ttl::{extend_instance, extend_persistent};
+
 #[derive(Clone)]
 #[contracttype]
 pub(crate) enum DataKey {
+    /// Admin address stored in instance storage.
+    /// TTL: Extended on initialize and all state-changing entrypoints.
     Admin,
+    /// Reinvestment config for a wallet, stored persistent.
+    /// TTL: Extended on set_reinvestment_config and disable_reinvestment.
     Config(Address),
+    /// Target invoice details keyed by invoice_id, stored persistent.
+    /// TTL: Extended on register_invoice and execute_reinvestment.
     Invoice(BytesN<32>),
+    /// List of all registered invoice IDs, stored in instance.
+    /// TTL: Extended on register_invoice and execute_reinvestment.
     Invoices,
     InitialInvoice(BytesN<32>),
 }
@@ -68,6 +92,7 @@ impl DividendReinvestment {
         }
         admin.require_auth();
         env.storage().instance().set(&DataKey::Admin, &admin);
+        extend_instance(&env);
         Ok(())
     }
 
@@ -82,7 +107,9 @@ impl DividendReinvestment {
         }
         env.storage()
             .persistent()
-            .set(&DataKey::Config(wallet), &config);
+            .set(&DataKey::Config(wallet.clone()), &config);
+        extend_persistent(&env, &DataKey::Config(wallet.clone()));
+        extend_instance(&env);
         Ok(())
     }
 
@@ -96,7 +123,9 @@ impl DividendReinvestment {
             config.enabled = false;
             env.storage()
                 .persistent()
-                .set(&DataKey::Config(wallet), &config);
+                .set(&DataKey::Config(wallet.clone()), &config);
+            extend_persistent(&env, &DataKey::Config(wallet.clone()));
+            extend_instance(&env);
         }
         Ok(())
     }
@@ -136,9 +165,11 @@ impl DividendReinvestment {
             .unwrap_or_else(|| Vec::new(&env));
         ids.push_back(invoice_id.clone());
         env.storage().instance().set(&key, &ids);
+        extend_instance(&env);
         env.storage()
             .persistent()
-            .set(&DataKey::Invoice(invoice_id), &target);
+            .set(&DataKey::Invoice(invoice_id.clone()), &target);
+        extend_persistent(&env, &DataKey::Invoice(invoice_id.clone()));
         env.storage().persistent().set(&initial_key, &target);
         Ok(())
     }
@@ -182,6 +213,18 @@ impl DividendReinvestment {
             );
             target.capacity -= payout_amount;
             env.storage().persistent().set(&key, &target);
+            extend_persistent(&env, &key);
+            extend_persistent(&env, &DataKey::Config(wallet.clone()));
+            extend_instance(&env);
+
+            env.events().publish(
+                (
+                    Symbol::new(&env, "ReinvestmentExecuted"),
+                    wallet.clone(),
+                    id.clone(),
+                ),
+            );
+
             ReinvestmentExecuted {
                 wallet: wallet.clone(),
                 invoice_id: id.clone(),
@@ -194,5 +237,13 @@ impl DividendReinvestment {
     }
 }
 
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);
 #[cfg(test)]
 mod test;

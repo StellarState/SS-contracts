@@ -10,6 +10,11 @@ permissions:
   contents: read
   pull-requests: write
 
+# A newer push to the same pull request cancels the superseded run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   WASM_MAX_BYTES: 262144
@@ -19,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -41,10 +46,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Verify rust-toolchain.toml matches workflows/scripts/docs
         run: bash scripts/check-toolchain-sync.sh
+
+      - name: Check every contract crate is a workspace member or excluded
+        run: python3 scripts/check_workspace_members.py
+
+      - name: Check storage keys and generated storage reference
+        run: python3 scripts/check_storage_keys.py
 
   check-and-test:
     name: Lint, Test & Build WASM (${{ matrix.toolchain }})
@@ -52,29 +63,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        toolchain: [stable]
+        toolchain: [1.97.1]
         target: [wasm32v1-none]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ matrix.toolchain }}
           targets: ${{ matrix.target }}
           components: rustfmt, clippy
 
       - name: Cache Cargo dependencies and build cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
           key: soroban-contracts-${{ matrix.toolchain }}
+
+      - name: Validate the developer environment script
+        run: bash scripts/check-dev-env.sh --skip-cli
 
       - name: Check code formatting
         run: cargo fmt --all -- --check
 
+      - name: Check generated error catalog is current
+        run: python3 scripts/gen_error_catalog.py --check
+
+      - name: Check generated event spec is current
+        run: python3 scripts/gen_events_spec.py --check
+
       - name: Run Clippy lints
         run: cargo clippy --all -- -D warnings
+
+      - name: Build workspace natively
+        run: cargo build --all
 
       - name: Run workspace unit and integration tests
         run: cargo test --all --verbose
@@ -127,15 +150,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
-          toolchain: stable
+          toolchain: 1.97.1
 
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
           key: cargo-audit
 
@@ -150,10 +173,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@cargo-deny
+        uses: taiki-e/install-action@0e09747a63ae497bf945b3dcaf38fef0050d0109 # cargo-deny
 
       - name: Check advisories, licences, bans and sources
         run: cargo deny --all-features check
@@ -163,16 +186,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
-          toolchain: stable
+          toolchain: 1.97.1
           targets: wasm32v1-none
 
       - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
         with:
           key: wasm-size-${{ github.head_ref || github.ref_name }}
 
@@ -192,7 +215,7 @@ jobs:
           echo "EOF" >> "$GITHUB_OUTPUT"
 
       - name: Checkout base branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.base_ref }}
           clean: false
@@ -271,10 +294,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Run ShellCheck
-        uses: ludeeus/action-shellcheck@2.0.0
+        uses: ludeeus/action-shellcheck@00cae500b08a931fb5698e11e79bfbd38e612a38 # 2.0.0
         with:
           scandir: scripts
           additional_files: scripts/*.sh

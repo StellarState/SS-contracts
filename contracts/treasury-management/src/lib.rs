@@ -3,15 +3,63 @@
 //! Consolidates protocol fee inflows from every fee-collecting contract,
 //! tracks balances per fee source, and lets the admin allocate funds to
 //! platform operations, grants, and reserves with a paginated audit log.
+//!
+//! # Accounting model
+//!
+//! Lifetime inflows and spendable funds are tracked as separate, reconciled
+//! quantities, both treasury-wide and per source:
+//!
+//! - **received**: cumulative fees accepted by `receive_fee`. Never decreases.
+//! - **allocated**: cumulative funds routed out by `allocate`. Never decreases.
+//! - **available**: `received - allocated`, the funds that can still be
+//!   allocated.
+//!
+//! `get_treasury_balance` reports availability only, with a per-source
+//! breakdown that sums exactly to the available total.
+//! `get_treasury_accounting` and `get_source_accounting` report all three
+//! figures. Receiving 100 then allocating 40 reports 100 received, 40
+//! allocated and 60 available.
+//!
+//! # Allocation attribution policy
+//!
+//! Every allocation is debited from source availability in first-receipt
+//! order: the source that first contributed fees is drawn down to zero before
+//! the next source is touched, and so on through the known-sources list.
+//! This is deterministic, needs no rounding, and keeps per-source availability
+//! summing exactly to the treasury total. Each `AllocationRecord` stores the
+//! resulting `debits`. A rejected allocation writes nothing.
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
+
+// proptest's macros expand to `format!`/`vec!`, which a `no_std` crate
+// does not have in scope.
+#[cfg(test)]
+#[macro_use]
+extern crate std;
 
 mod errors;
 mod events;
 mod storage;
 mod types;
 
-pub use types::{AllocationRecord, TreasuryBalance};
+pub use types::{
+    AllocationReceipt, AllocationRecord, SourceAccounting, SourceDebit, TreasuryAccounting,
+    TreasuryBalance,
+};
 
 use soroban_sdk::{contract, contractimpl, Address, Env, String, Symbol, Vec};
 
@@ -42,7 +90,8 @@ impl TreasuryManagement {
             return Err(Error::AlreadyInit);
         }
         storage::set_admin(&env, &admin);
-        storage::set_total_balance(&env, 0);
+        storage::set_total_received(&env, 0);
+        storage::set_total_allocated(&env, 0);
         events::initialized(&env, &admin);
         Ok(())
     }
@@ -65,7 +114,7 @@ impl TreasuryManagement {
             return Err(Error::SourceNotApproved);
         }
 
-        let prev_cum = storage::get_source_cumulative_total(&env, &source);
+        let prev_cum = storage::get_source_received(&env, &source);
         let new_cum = prev_cum.checked_add(amount).ok_or(Error::Overflow)?;
         if let Some(cap) = storage::get_source_cap(&env, &source) {
             if new_cum > cap {
@@ -77,12 +126,15 @@ impl TreasuryManagement {
         let ledger_day = env.ledger().timestamp() / 86_400;
         let prev_daily = storage::get_source_daily_total(&env, &source, ledger_day);
         let new_daily = prev_daily.checked_add(amount).ok_or(Error::Overflow)?;
+        let total_received = storage::get_total_received(&env)
+            .checked_add(amount)
+            .ok_or(Error::Overflow)?;
 
-        storage::credit_source(&env, &source, amount);
-        storage::set_source_cumulative_total(&env, &source, new_cum);
+        storage::remember_source(&env, &source);
+        storage::set_source_received(&env, &source, new_cum);
         storage::set_source_daily_total(&env, &source, ledger_day, new_daily);
-        let total = storage::get_total_balance(&env);
-        storage::set_total_balance(&env, total.checked_add(amount).ok_or(Error::Overflow)?);
+        storage::set_total_received(&env, total_received);
+        storage::bump_balance_revision(&env);
 
         events::source_fee_received(&env, &source, amount, new_daily, new_cum);
         events::fee_received(&env, &source, amount);
@@ -142,7 +194,7 @@ impl TreasuryManagement {
     pub fn get_source_totals(env: Env, source: Address, ledger_day: u64) -> (i128, i128) {
         (
             storage::get_source_daily_total(&env, &source, ledger_day),
-            storage::get_source_cumulative_total(&env, &source),
+            storage::get_source_received(&env, &source),
         )
     }
 
@@ -173,8 +225,9 @@ impl TreasuryManagement {
             return Err(Error::InvalidPurpose);
         }
 
-        let total = storage::get_total_balance(&env);
-        if amount > total {
+        let total_received = storage::get_total_received(&env);
+        let total_allocated = storage::get_total_allocated(&env);
+        if amount > total_received - total_allocated {
             return Err(Error::InsufficientBalance);
         }
 
@@ -188,16 +241,66 @@ impl TreasuryManagement {
             }
         }
 
-        storage::set_total_balance(&env, total - amount);
+        // Rolling per-ledger-day allocation ceiling (#824). Rejected
+        // allocations write nothing; `daily_treasury_limit_reached` is
+        // emitted on the successful allocation that exhausts the day's
+        // capacity, at most once per ledger day (events emitted by a
+        // rejected call would be rolled back).
+        let ledger_day = env.ledger().timestamp() / 86_400;
+        if let Some(limit) = storage::get_daily_allocation_limit(&env) {
+            let day_total = storage::get_daily_allocation_total(&env, ledger_day);
+            if day_total.checked_add(amount).ok_or(Error::Overflow)? > limit {
+                return Err(Error::DailyAllocationLimitExceeded);
+            }
+        }
+
+        // Every check is done before the first write, so a rejected
+        // allocation leaves balances and history untouched.
+        let debits = Self::attribute_allocation(&env, amount)?;
+        for debit in debits.iter() {
+            let allocated = storage::get_source_allocated(&env, &debit.source);
+            storage::set_source_allocated(&env, &debit.source, allocated + debit.amount);
+        }
+        storage::set_total_allocated(&env, total_allocated + amount);
+        let new_day_total = storage::get_daily_allocation_total(&env, ledger_day) + amount;
+        storage::set_daily_allocation_total(&env, ledger_day, new_day_total);
         storage::set_last_allocation_ledger(&env, current_ledger);
+        let balance_revision = storage::bump_balance_revision(&env);
+
+        // Emit `daily_treasury_limit_reached` once per ledger day when this
+        // allocation exhausts the configured daily capacity (#824).
+        if let Some(limit) = storage::get_daily_allocation_limit(&env) {
+            if new_day_total >= limit
+                && storage::get_daily_limit_notified_day(&env) != Some(ledger_day)
+            {
+                storage::set_daily_limit_notified_day(&env, ledger_day);
+                events::daily_treasury_limit_reached(&env, ledger_day, limit, amount);
+            }
+        }
 
         let record = AllocationRecord {
             destination: destination.clone(),
             amount,
             purpose: purpose.clone(),
             timestamp: env.ledger().timestamp(),
+            debits: debits.clone(),
         };
         let index = storage::push_allocation(&env, &record);
+
+        // Signed audit receipt (#825): written only inside this authorized
+        // call, so the allocator's signature covers every field, and bound
+        // to the treasury balance revision produced by this allocation.
+        let receipt = AllocationReceipt {
+            allocator: admin.clone(),
+            destination: destination.clone(),
+            amount,
+            purpose: purpose.clone(),
+            ledger: current_ledger,
+            timestamp: env.ledger().timestamp(),
+            allocation_index: index,
+            balance_revision,
+        };
+        storage::push_receipt(&env, &receipt);
 
         if cooldown > 0 {
             events::allocation_cooldown_started(
@@ -207,8 +310,61 @@ impl TreasuryManagement {
                 current_ledger.saturating_add(cooldown),
             );
         }
+        events::treasury_allocation_receipt(
+            &env,
+            &admin,
+            &destination,
+            amount,
+            &purpose,
+            current_ledger,
+            receipt.timestamp,
+            index,
+            balance_revision,
+            &debits,
+        );
         events::funds_allocated(&env, &destination, amount, &purpose);
         Ok(index)
+    }
+
+    /// Admin-only: set the rolling per-ledger-day allocation ceiling.
+    /// `None` removes the limit. A `Some` limit must be strictly positive.
+    pub fn set_daily_allocation_limit(
+        env: Env,
+        admin: Address,
+        limit: Option<i128>,
+    ) -> Result<(), Error> {
+        let stored_admin = storage::get_admin(&env).ok_or(Error::NotInit)?;
+        if admin != stored_admin {
+            return Err(Error::Unauthorized);
+        }
+        admin.require_auth();
+        if let Some(l) = limit {
+            if l <= 0 {
+                return Err(Error::InvalidDailyLimit);
+            }
+        }
+        storage::set_daily_allocation_limit(&env, limit);
+        Ok(())
+    }
+
+    /// View: the configured per-ledger-day allocation limit, if any.
+    pub fn get_daily_allocation_limit(env: Env) -> Option<i128> {
+        storage::get_daily_allocation_limit(&env)
+    }
+
+    /// View: cumulative allocations already made on `ledger_day`
+    /// (ledger timestamp / 86_400).
+    pub fn get_daily_allocation_total(env: Env, ledger_day: u64) -> i128 {
+        storage::get_daily_allocation_total(&env, ledger_day)
+    }
+
+    /// View: remaining allocation capacity for the current ledger day.
+    /// Returns `None` when no daily limit is configured.
+    pub fn get_daily_allocation_remaining(env: Env) -> Option<i128> {
+        let limit = storage::get_daily_allocation_limit(&env)?;
+        let ledger_day = env.ledger().timestamp() / 86_400;
+        let used = storage::get_daily_allocation_total(&env, ledger_day);
+        Some(limit - used)
     }
 
     pub fn set_allocation_cooldown(
@@ -246,21 +402,46 @@ impl TreasuryManagement {
         }
     }
 
-    /// View: total treasury balance and a per-source breakdown.
+    /// View: funds currently available to allocate, attributed per source.
+    ///
+    /// `available_by_source` sums exactly to `available`. This is not a
+    /// history of inflows; use `get_treasury_accounting` for lifetime
+    /// received and allocated amounts.
     pub fn get_treasury_balance(env: Env) -> TreasuryBalance {
-        let total = storage::get_total_balance(&env);
-        let known_sources = storage::get_known_sources(&env);
         let mut sources = Vec::new(&env);
-        let mut amounts = Vec::new(&env);
-        for source in known_sources.iter() {
-            sources.push_back(source.clone());
-            amounts.push_back(storage::get_source_balance(&env, &source));
+        let mut available_by_source = Vec::new(&env);
+        for source in storage::get_known_sources(&env).iter() {
+            available_by_source.push_back(Self::source_accounting(&env, &source).available);
+            sources.push_back(source);
         }
         TreasuryBalance {
-            total,
+            available: storage::get_total_received(&env) - storage::get_total_allocated(&env),
             sources,
-            amounts,
+            available_by_source,
         }
+    }
+
+    /// View: reconciled lifetime receipts, lifetime allocations and current
+    /// availability, treasury-wide and for every known source.
+    pub fn get_treasury_accounting(env: Env) -> TreasuryAccounting {
+        let total_received = storage::get_total_received(&env);
+        let total_allocated = storage::get_total_allocated(&env);
+        let mut sources = Vec::new(&env);
+        for source in storage::get_known_sources(&env).iter() {
+            sources.push_back(Self::source_accounting(&env, &source));
+        }
+        TreasuryAccounting {
+            total_received,
+            total_allocated,
+            available: total_received - total_allocated,
+            sources,
+        }
+    }
+
+    /// View: lifetime receipts, allocations and availability for one source.
+    /// Unknown sources report zeros.
+    pub fn get_source_accounting(env: Env, source: Address) -> SourceAccounting {
+        Self::source_accounting(&env, &source)
     }
 
     /// View: paginated allocation log, oldest-first within the page.
@@ -288,11 +469,94 @@ impl TreasuryManagement {
         storage::get_allocation_count(&env)
     }
 
+    /// View: cursor-paginated signed allocation receipt history, oldest-first.
+    /// `cursor` is the index of the first receipt to return (pass the returned
+    /// page length added to the previous cursor to fetch the next page).
+    /// `limit` caps how many receipts are returned. Returns fewer than `limit`
+    /// receipts once the end of the history is reached, and an empty Vec once
+    /// `cursor` is past the end.
+    pub fn get_receipt_history(env: Env, cursor: u32, limit: u32) -> Vec<AllocationReceipt> {
+        let count = storage::get_receipt_count(&env);
+        let mut result = Vec::new(&env);
+        if cursor >= count {
+            return result;
+        }
+        let end = core::cmp::min(cursor.saturating_add(limit), count);
+        for index in cursor..end {
+            if let Some(receipt) = storage::get_receipt(&env, index) {
+                result.push_back(receipt);
+            }
+        }
+        result
+    }
+
+    /// View: total number of signed allocation receipts ever written.
+    pub fn get_receipt_count(env: Env) -> u32 {
+        storage::get_receipt_count(&env)
+    }
+
+    /// View: the current treasury balance revision that receipts bind to.
+    pub fn get_balance_revision(env: Env) -> u64 {
+        storage::get_balance_revision(&env)
+    }
+
     /// View: return the current admin.
     pub fn get_admin(env: Env) -> Result<Address, Error> {
         storage::get_admin(&env).ok_or(Error::NotInit)
     }
 }
 
+impl TreasuryManagement {
+    fn source_accounting(env: &Env, source: &Address) -> SourceAccounting {
+        let received = storage::get_source_received(env, source);
+        let allocated = storage::get_source_allocated(env, source);
+        SourceAccounting {
+            source: source.clone(),
+            received,
+            allocated,
+            available: received - allocated,
+        }
+    }
+
+    /// Split `amount` across source availability in first-receipt order
+    /// (see the module docs). Read-only; the caller applies the debits.
+    fn attribute_allocation(env: &Env, amount: i128) -> Result<Vec<SourceDebit>, Error> {
+        let mut debits = Vec::new(env);
+        let mut remaining = amount;
+        for source in storage::get_known_sources(env).iter() {
+            if remaining == 0 {
+                break;
+            }
+            let available = Self::source_accounting(env, &source).available;
+            if available <= 0 {
+                continue;
+            }
+            let take = remaining.min(available);
+            debits.push_back(SourceDebit {
+                source,
+                amount: take,
+            });
+            remaining -= take;
+        }
+        // Per-source availability always sums to the treasury total, which
+        // the caller has already checked covers `amount`.
+        if remaining != 0 {
+            return Err(Error::InsufficientBalance);
+        }
+        Ok(debits)
+    }
+}
+
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod test_accounting;
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

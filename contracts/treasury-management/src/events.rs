@@ -1,7 +1,7 @@
 #![allow(deprecated)]
 //! Events emitted by the platform treasury management contract.
 
-use soroban_sdk::{Address, Env, String, Symbol};
+use soroban_sdk::{Address, Env, String, Symbol, Vec};
 
 /// Emitted when the contract is initialized.
 pub fn initialized(env: &Env, admin: &Address) {
@@ -34,6 +34,49 @@ pub fn allocation_cooldown_started(
     env.events().publish(
         topics,
         (current_ledger, cooldown_ledgers, available_at_ledger),
+    );
+}
+
+/// Emitted when an allocation is rejected because it would exceed the
+/// configured per-ledger-day allocation limit. Emitted at most once per
+/// ledger day (breach window).
+pub fn daily_treasury_limit_reached(env: &Env, ledger_day: u64, limit: i128, attempted: i128) {
+    let topics = (Symbol::new(env, "daily_treasury_limit_reached"),);
+    env.events().publish(topics, (ledger_day, limit, attempted));
+}
+
+/// Emitted for every successful treasury allocation alongside its signed
+/// audit receipt. Topics: (treasury_allocation_receipt, destination);
+/// Data: the full receipt fields needed for off-chain reconciliation.
+#[allow(clippy::too_many_arguments)]
+pub fn treasury_allocation_receipt(
+    env: &Env,
+    allocator: &Address,
+    destination: &Address,
+    amount: i128,
+    purpose: &String,
+    ledger: u32,
+    timestamp: u64,
+    allocation_index: u32,
+    balance_revision: u64,
+    debits: &Vec<crate::types::SourceDebit>,
+) {
+    let topics = (
+        Symbol::new(env, "treasury_allocation_receipt"),
+        destination.clone(),
+    );
+    env.events().publish(
+        topics,
+        (
+            allocator.clone(),
+            amount,
+            purpose.clone(),
+            ledger,
+            timestamp,
+            allocation_index,
+            balance_revision,
+            debits.clone(),
+        ),
     );
 }
 

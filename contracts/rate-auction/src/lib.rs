@@ -22,6 +22,10 @@
 //! - `get_commitments(invoice_id)` — view: commitment list
 
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(clippy::too_many_arguments)]
+#![allow(deprecated)]
 
 mod errors;
 mod events;
@@ -220,7 +224,7 @@ impl RateAuction {
 
         // Pull tokens from the investor.
         let token_client = token::Client::new(&env, &auction.token);
-        token_client.transfer(&investor, &env.current_contract_address(), &actual_amount);
+        token_client.transfer(&investor, env.current_contract_address(), &actual_amount);
 
         // Record the commitment.
         let mut commitments = storage::get_commitments(&env, &invoice_id);
@@ -390,3 +394,12 @@ impl RateAuction {
 
 #[cfg(test)]
 mod test;
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);

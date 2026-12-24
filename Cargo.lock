@@ -379,6 +379,7 @@ name = "collateral"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -846,6 +847,14 @@ name = "fee-discount"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
+]
+
+[[package]]
+name = "fee-treasury"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]
@@ -875,6 +884,13 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
+
+[[package]]
+name = "funding_threshold"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
 
 [[package]]
 name = "futures-core"
@@ -940,6 +956,7 @@ name = "grace-interest"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -1087,6 +1104,7 @@ name = "interest-rate-oracle"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -1132,13 +1150,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "invoice-auto-rollover"
-version = "0.1.0"
-dependencies = [
- "soroban-sdk 27.0.6",
-]
-
-[[package]]
 name = "invoice-co-investment"
 version = "0.1.0"
 dependencies = [
@@ -1159,14 +1170,8 @@ dependencies = [
  "invoice-token",
  "payment-distributor",
  "proptest",
+ "referral",
  "soroban-sdk",
-]
-
-[[package]]
-name = "invoice-greylisting"
-version = "0.1.0"
-dependencies = [
- "soroban-sdk 27.0.6",
 ]
 
 [[package]]
@@ -1174,13 +1179,6 @@ name = "invoice-hardship-extension"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
-]
-
-[[package]]
-name = "invoice-impact-reporting"
-version = "0.1.0"
-dependencies = [
- "soroban-sdk 27.0.6",
 ]
 
 [[package]]
@@ -1212,6 +1210,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "invoice-nav-oracle"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "invoice-performance-alert"
 version = "0.1.0"
 dependencies = [
@@ -1237,6 +1242,7 @@ name = "invoice-settlement"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -1255,6 +1261,13 @@ dependencies = [
 
 [[package]]
 name = "invoice-tranche"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
+name = "ipfs_registry"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
@@ -1369,6 +1382,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kyc-attestation"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk 27.0.6",
+]
+
+[[package]]
 name = "kyc-whitelist"
 version = "0.1.0"
 dependencies = [
@@ -1441,6 +1461,7 @@ name = "nonce-registry"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -1520,6 +1541,7 @@ name = "overcollateral-reward"
 version = "0.1.0"
 dependencies = [
  "soroban-sdk",
+ "ss-common",
 ]
 
 [[package]]
@@ -1618,6 +1640,13 @@ checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
 dependencies = [
  "proc-macro2",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "price-cap"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]
@@ -1750,6 +1779,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "referral"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]
@@ -2240,6 +2276,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ss-common"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2413,6 +2456,13 @@ checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
 dependencies = [
  "num-conv",
  "time-core",
+]
+
+[[package]]
+name = "timelock"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
 ]
 
 [[package]]

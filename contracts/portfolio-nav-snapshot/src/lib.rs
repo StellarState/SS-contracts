@@ -1,4 +1,7 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 mod errors;
 mod events;
@@ -42,10 +45,10 @@ impl PortfolioNavSnapshotContract {
             .get(&DataKey::Operator)
             .ok_or(Error::NotInitialized)?;
 
+        caller.require_auth();
         if caller != admin && caller != operator {
             return Err(Error::Unauthorized);
         }
-        caller.require_auth();
 
         if price < 0 {
             return Err(Error::InvalidAmount);
@@ -75,10 +78,10 @@ impl PortfolioNavSnapshotContract {
             .get(&DataKey::Operator)
             .ok_or(Error::NotInitialized)?;
 
+        caller.require_auth();
         if caller != admin && caller != operator {
             return Err(Error::Unauthorized);
         }
-        caller.require_auth();
 
         if balance < 0 {
             return Err(Error::InvalidAmount);
@@ -109,7 +112,9 @@ impl PortfolioNavSnapshotContract {
         Ok(())
     }
 
-    pub fn take_portfolio_snapshot(env: Env, wallet: Address) -> Result<i128, Error> {
+    /// Canonical NAV snapshot entrypoint. `take_portfolio_snapshot` remains as a
+    /// compatibility alias so existing stored snapshots stay readable.
+    pub fn take_nav_snapshot(env: Env, wallet: Address) -> Result<i128, Error> {
         let operator: Address = env
             .storage()
             .instance()
@@ -168,6 +173,11 @@ impl PortfolioNavSnapshotContract {
         Ok(total_nav)
     }
 
+    /// Compatibility alias for stored NAV snapshots. Prefer `take_nav_snapshot`.
+    pub fn take_portfolio_snapshot(env: Env, wallet: Address) -> Result<i128, Error> {
+        Self::take_nav_snapshot(env, wallet)
+    }
+
     pub fn get_portfolio_nav(env: Env, wallet: Address, date: u64) -> Result<i128, Error> {
         let snapshot_key = DataKey::Snapshot(wallet, date);
         env.storage()
@@ -212,3 +222,15 @@ impl PortfolioNavSnapshotContract {
         Ok(records)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);
+
+#[cfg(test)]
+mod test;

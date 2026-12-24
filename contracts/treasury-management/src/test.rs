@@ -1,7 +1,7 @@
 #![cfg(test)]
 #![allow(deprecated)]
 
-use soroban_sdk::testutils::{Address as _, Events};
+use soroban_sdk::testutils::{Address as _, Events, Ledger as _};
 use soroban_sdk::{Address, Env, String, Symbol, TryFromVal, TryIntoVal, Val, Vec};
 
 use crate::{Error, TreasuryManagement, TreasuryManagementClient};
@@ -191,7 +191,10 @@ mod overflow_edge_case_tests {
         // Test empty purpose string rejection
         #[test]
         fn test_empty_purpose_rejection(
-            purpose in prop_oneof![Just(String::new()), Just("   ".to_string())],
+            purpose in prop_oneof![
+                Just(std::string::String::new()),
+                Just(std::string::String::from("   "))
+            ],
         ) {
             let is_empty = purpose.trim().is_empty();
             if is_empty {
@@ -299,7 +302,7 @@ fn test_receive_fee_attributed_to_source() {
     client.receive_fee(&source_a, &200);
 
     let balance = client.get_treasury_balance();
-    assert_eq!(balance.total, 1700);
+    assert_eq!(balance.available, 1700);
     assert_eq!(balance.sources.len(), 2);
 
     // Find each source's amount regardless of insertion order in the pair
@@ -308,7 +311,7 @@ fn test_receive_fee_attributed_to_source() {
     let mut found_b = None;
     for i in 0..balance.sources.len() {
         let src = balance.sources.get(i).unwrap();
-        let amt = balance.amounts.get(i).unwrap();
+        let amt = balance.available_by_source.get(i).unwrap();
         if src == source_a {
             found_a = Some(amt);
         } else if src == source_b {
@@ -351,7 +354,7 @@ fn test_allocate_routes_funds_and_reduces_balance() {
     );
     assert_eq!(index, 0);
 
-    assert_eq!(client.get_treasury_balance().total, 700);
+    assert_eq!(client.get_treasury_balance().available, 700);
 }
 
 #[test]
@@ -522,4 +525,309 @@ fn test_source_allowlist_and_cap_enforcement() {
     );
     client.receive_fee(&approved, &200);
     assert_eq!(client.get_source_totals(&approved, &0), (500, 500));
+}
+
+// ── Daily allocation limit (#824) ────────────────────────────────────────────
+
+#[test]
+fn test_daily_allocation_limit_enforced_and_views() {
+    let env = Env::default();
+    env.ledger().set_timestamp(200_000); // ledger_day = 2
+    let (admin, client) = setup(&env);
+    let source = Address::generate(&env);
+    let destination = Address::generate(&env);
+
+    assert_eq!(client.get_daily_allocation_limit(), None);
+    assert_eq!(client.get_daily_allocation_remaining(), None);
+
+    client.receive_fee(&source, &1000);
+    client.set_daily_allocation_limit(&admin, &Some(400));
+    assert_eq!(client.get_daily_allocation_limit(), Some(400));
+    assert_eq!(client.get_daily_allocation_remaining(), Some(400));
+
+    client.allocate(
+        &admin,
+        &destination,
+        &300,
+        &String::from_str(&env, "operations"),
+    );
+    assert_eq!(client.get_daily_allocation_remaining(), Some(100));
+    assert_eq!(client.get_daily_allocation_total(&2), 300);
+
+    // 200 more would exceed the 400 daily cap.
+    assert_eq!(
+        client.try_allocate(&admin, &destination, &200, &String::from_str(&env, "ops")),
+        Err(Ok(Error::DailyAllocationLimitExceeded))
+    );
+    // 100 exactly reaches the cap and is allowed.
+    client.allocate(
+        &admin,
+        &destination,
+        &100,
+        &String::from_str(&env, "reserve"),
+    );
+    assert_eq!(client.get_daily_allocation_remaining(), Some(0));
+    assert_eq!(
+        client.try_allocate(&admin, &destination, &1, &String::from_str(&env, "ops")),
+        Err(Ok(Error::DailyAllocationLimitExceeded))
+    );
+}
+
+#[test]
+fn test_daily_allocation_limit_resets_next_day_and_admin_only() {
+    let env = Env::default();
+    env.ledger().set_timestamp(200_000);
+    let (admin, client) = setup(&env);
+    let not_admin = Address::generate(&env);
+    let source = Address::generate(&env);
+    let destination = Address::generate(&env);
+
+    // Non-admin cannot set the limit; non-positive limits are rejected.
+    assert_eq!(
+        client.try_set_daily_allocation_limit(&not_admin, &Some(100)),
+        Err(Ok(Error::Unauthorized))
+    );
+    assert_eq!(
+        client.try_set_daily_allocation_limit(&admin, &Some(0)),
+        Err(Ok(Error::InvalidDailyLimit))
+    );
+    assert_eq!(
+        client.try_set_daily_allocation_limit(&admin, &Some(-5)),
+        Err(Ok(Error::InvalidDailyLimit))
+    );
+
+    client.receive_fee(&source, &1000);
+    client.set_daily_allocation_limit(&admin, &Some(300));
+    client.allocate(
+        &admin,
+        &destination,
+        &300,
+        &String::from_str(&env, "operations"),
+    );
+
+    // Next ledger day has a fresh capacity.
+    env.ledger().set_timestamp(300_000); // ledger_day = 3
+    assert_eq!(client.get_daily_allocation_remaining(), Some(300));
+    client.allocate(
+        &admin,
+        &destination,
+        &300,
+        &String::from_str(&env, "operations"),
+    );
+
+    // Removing the limit restores unlimited allocation.
+    client.set_daily_allocation_limit(&admin, &None);
+    assert_eq!(client.get_daily_allocation_limit(), None);
+    client.allocate(
+        &admin,
+        &destination,
+        &100,
+        &String::from_str(&env, "operations"),
+    );
+}
+
+#[test]
+fn test_daily_limit_reached_event_emitted_once_per_day() {
+    let env = Env::default();
+    env.ledger().set_timestamp(200_000);
+    let (admin, client) = setup(&env);
+    let source = Address::generate(&env);
+    let destination = Address::generate(&env);
+
+    client.receive_fee(&source, &10_000);
+    client.set_daily_allocation_limit(&admin, &Some(300));
+
+    // The allocation that exhausts the day's capacity emits the event; it is
+    // the last-but-one event (FundsAllocated stays last).
+    client.allocate(
+        &admin,
+        &destination,
+        &300,
+        &String::from_str(&env, "operations"),
+    );
+    let all = env.events().all();
+    let events = all.events();
+    let last = events.last().unwrap();
+    let soroban_sdk::xdr::ContractEventBody::V0(v0) = &last.body;
+    let topics = Vec::<Val>::try_from_val(
+        &env,
+        &soroban_sdk::xdr::ScVal::Vec(Some(v0.topics.clone().into())),
+    )
+    .unwrap();
+    assert_eq!(
+        Symbol::try_from_val(&env, &topics.get(0).unwrap()).unwrap(),
+        Symbol::new(&env, "FundsAllocated")
+    );
+    // The event before the receipt event is the daily-limit notification.
+    let prev = events.get(events.len() - 3).unwrap();
+    let soroban_sdk::xdr::ContractEventBody::V0(v0p) = &prev.body;
+    let topics_p = Vec::<Val>::try_from_val(
+        &env,
+        &soroban_sdk::xdr::ScVal::Vec(Some(v0p.topics.clone().into())),
+    )
+    .unwrap();
+    assert_eq!(
+        Symbol::try_from_val(&env, &topics_p.get(0).unwrap()).unwrap(),
+        Symbol::new(&env, "daily_treasury_limit_reached")
+    );
+
+    // Raising the limit and allocating again the same day must not re-emit.
+    client.set_daily_allocation_limit(&admin, &Some(600));
+    client.allocate(
+        &admin,
+        &destination,
+        &300,
+        &String::from_str(&env, "operations"),
+    );
+    let all2 = env.events().all();
+    for e in all2.events().iter() {
+        let soroban_sdk::xdr::ContractEventBody::V0(v) = &e.body;
+        let t = Vec::<Val>::try_from_val(
+            &env,
+            &soroban_sdk::xdr::ScVal::Vec(Some(v.topics.clone().into())),
+        )
+        .unwrap();
+        assert_ne!(
+            Symbol::try_from_val(&env, &t.get(0).unwrap()).unwrap(),
+            Symbol::new(&env, "daily_treasury_limit_reached")
+        );
+    }
+
+    // Next ledger day is a new breach window: reaching the cap emits again.
+    client.set_daily_allocation_limit(&admin, &Some(300));
+    env.ledger().set_timestamp(300_000);
+    client.allocate(
+        &admin,
+        &destination,
+        &300,
+        &String::from_str(&env, "operations"),
+    );
+    let all3 = env.events().all();
+    let events3 = all3.events();
+    let mut found = false;
+    for e in events3.iter() {
+        let soroban_sdk::xdr::ContractEventBody::V0(v) = &e.body;
+        let t = Vec::<Val>::try_from_val(
+            &env,
+            &soroban_sdk::xdr::ScVal::Vec(Some(v.topics.clone().into())),
+        )
+        .unwrap();
+        if Symbol::try_from_val(&env, &t.get(0).unwrap()).unwrap()
+            == Symbol::new(&env, "daily_treasury_limit_reached")
+        {
+            found = true;
+        }
+    }
+    assert!(found);
+}
+
+// ── Signed allocation audit receipts (#825) ──────────────────────────────────
+
+#[test]
+fn test_allocation_writes_signed_receipt_and_event() {
+    let env = Env::default();
+    let (admin, client) = setup(&env);
+    let source = Address::generate(&env);
+    let destination = Address::generate(&env);
+
+    client.receive_fee(&source, &1000);
+    // receive_fee bumps the balance revision once.
+    assert_eq!(client.get_balance_revision(), 1);
+
+    client.allocate(
+        &admin,
+        &destination,
+        &400,
+        &String::from_str(&env, "operations"),
+    );
+
+    // `events().all()` only covers the last invocation, so inspect the event
+    // before issuing view calls: treasury_allocation_receipt is emitted just
+    // before FundsAllocated.
+    let all = env.events().all();
+    let events = all.events();
+    let receipt_event = events.get(events.len() - 2).unwrap();
+    let soroban_sdk::xdr::ContractEventBody::V0(v0) = &receipt_event.body;
+    let topics = Vec::<Val>::try_from_val(
+        &env,
+        &soroban_sdk::xdr::ScVal::Vec(Some(v0.topics.clone().into())),
+    )
+    .unwrap();
+    assert_eq!(
+        Symbol::try_from_val(&env, &topics.get(0).unwrap()).unwrap(),
+        Symbol::new(&env, "treasury_allocation_receipt")
+    );
+    assert_eq!(
+        Address::try_from_val(&env, &topics.get(1).unwrap()).unwrap(),
+        destination
+    );
+    let data = Val::try_from_val(&env, &v0.data).unwrap();
+    let vals: Vec<Val> = data.try_into_val(&env).unwrap();
+    assert_eq!(vals.len(), 8);
+
+    // The allocation bumps the revision again; the receipt binds to it.
+    assert_eq!(client.get_balance_revision(), 2);
+    assert_eq!(client.get_receipt_count(), 1);
+
+    let receipt = client.get_receipt_history(&0, &10).get(0).unwrap().clone();
+    assert_eq!(receipt.allocator, admin);
+    assert_eq!(receipt.destination, destination);
+    assert_eq!(receipt.amount, 400);
+    assert_eq!(receipt.purpose, String::from_str(&env, "operations"));
+    assert_eq!(receipt.allocation_index, 0);
+    assert_eq!(receipt.balance_revision, 2);
+}
+
+#[test]
+fn test_receipt_history_cursor_pagination() {
+    let env = Env::default();
+    let (admin, client) = setup(&env);
+    let source = Address::generate(&env);
+    let destination = Address::generate(&env);
+
+    client.receive_fee(&source, &10_000);
+    for i in 0..5 {
+        client.allocate(
+            &admin,
+            &destination,
+            &100,
+            &String::from_str(&env, "operations"),
+        );
+        let _ = i;
+    }
+    assert_eq!(client.get_receipt_count(), 5);
+
+    // First page.
+    let page1 = client.get_receipt_history(&0, &2);
+    assert_eq!(page1.len(), 2);
+    assert_eq!(page1.get(0).unwrap().allocation_index, 0);
+    assert_eq!(page1.get(1).unwrap().allocation_index, 1);
+
+    // Second page via cursor = previous cursor + page length.
+    let page2 = client.get_receipt_history(&2, &2);
+    assert_eq!(page2.len(), 2);
+    assert_eq!(page2.get(0).unwrap().allocation_index, 2);
+
+    // Final partial page and empty page past the end.
+    let page3 = client.get_receipt_history(&4, &2);
+    assert_eq!(page3.len(), 1);
+    assert_eq!(client.get_receipt_history(&5, &2).len(), 0);
+    assert_eq!(client.get_receipt_history(&10, &2).len(), 0);
+}
+
+#[test]
+fn test_rejected_allocation_writes_no_receipt() {
+    let env = Env::default();
+    let (admin, client) = setup(&env);
+    let source = Address::generate(&env);
+    let destination = Address::generate(&env);
+
+    client.receive_fee(&source, &100);
+    let revision_before = client.get_balance_revision();
+    assert_eq!(
+        client.try_allocate(&admin, &destination, &200, &String::from_str(&env, "grant")),
+        Err(Ok(Error::InsufficientBalance))
+    );
+    assert_eq!(client.get_receipt_count(), 0);
+    assert_eq!(client.get_balance_revision(), revision_before);
 }

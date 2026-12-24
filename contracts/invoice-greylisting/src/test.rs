@@ -45,7 +45,10 @@ fn last_event(env: &Env) -> (Vec<Val>, Val) {
 fn test_initialize_and_prevent_double_init() {
     let (env, _, client, _) = setup_test();
     let other_admin = Address::generate(&env);
-    assert_eq!(client.try_initialize(&other_admin), Err(Ok(Error::AlreadyInit)));
+    assert_eq!(
+        client.try_initialize(&other_admin),
+        Err(Ok(Error::AlreadyInit))
+    );
 }
 
 #[test]
@@ -163,4 +166,21 @@ fn test_greylist_non_admin_fails() {
     let reason = String::from_str(&env, "Unauthorized attempt");
     let res = client.try_greylist_invoice(&non_admin, &invoice_id, &reason, &3600);
     assert_eq!(res, Err(Ok(Error::Unauthorized)));
+}
+
+#[test]
+fn test_records_survive_past_default_ttl() {
+    let (env, admin, client, invoice_id) = setup_test();
+    let holder = Address::generate(&env);
+    client.greylist_invoice(
+        &admin,
+        &invoice_id,
+        &String::from_str(&env, "review"),
+        &10_000_000,
+    );
+    client.set_holder_balance(&admin, &invoice_id, &holder, &50);
+
+    env.ledger().with_mut(|l| l.sequence_number += 1_000_000);
+    assert!(client.get_greylist_status(&invoice_id).active);
+    client.exit_investment(&holder, &invoice_id, &50);
 }

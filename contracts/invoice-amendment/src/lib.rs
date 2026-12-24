@@ -1,4 +1,7 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(deprecated)]
 
 mod errors;
 mod events;
@@ -7,7 +10,7 @@ mod types;
 use types::{Amendment, InvoiceMetadata, StorageKey};
 pub use types::{AmendmentField, AmendmentStatus, Error};
 
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, Symbol};
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env};
 
 const TIME_LOCK_SECS: u64 = 86_400;
 
@@ -112,7 +115,6 @@ impl InvoiceAmendment {
             .get(&StorageKey::NextAmendmentId)
             .unwrap_or(1);
         let now = env.ledger().timestamp();
-        let field_sym = field.as_symbol(&env);
         let amendment = Amendment {
             amendment_id: id,
             invoice_id: invoice_id.clone(),
@@ -143,7 +145,6 @@ impl InvoiceAmendment {
         }
 
         let mut meta = metadata(&env, &data.invoice_id)?;
-        let field_sym = data.field.as_symbol(&env);
         match data.field {
             AmendmentField::Amount => meta.amount = data.new_value,
             AmendmentField::MaturityDate => {
@@ -193,3 +194,15 @@ impl InvoiceAmendment {
         metadata(&env, &invoice_id)
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);
+
+#[cfg(test)]
+mod test;

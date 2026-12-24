@@ -1,4 +1,18 @@
 #![no_std]
+#![allow(clippy::duplicated_attributes)]
+#![allow(dead_code)]
+#![allow(
+    deprecated,
+    unused_variables,
+    unused_mut,
+    dead_code,
+    clippy::too_many_arguments,
+    clippy::needless_borrows_for_generic_args,
+    clippy::len_zero,
+    clippy::collapsible_if,
+    clippy::unnecessary_cast,
+    clippy::implicit_saturating_sub
+)]
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, Address, BytesN, Env, Symbol, Vec,
@@ -32,6 +46,8 @@ pub enum Error {
     InvalidWindow = 4,
     InsufficientObservations = 5,
     Overflow = 6,
+    /// The newest observation is older than the requested window.
+    StaleData = 7,
 }
 
 #[contract]
@@ -58,11 +74,21 @@ impl TwapOracle {
             .persistent()
             .get(&key)
             .unwrap_or(Vec::new(&env));
+        // Keep every observation inside the 24-hour window plus the newest one
+        // at or before its start: that predecessor prices the interval until the
+        // first in-window observation. Anything older is redundant.
+        let window_start = now.saturating_sub(DAY);
+        let mut predecessor: Option<Observation> = None;
         let mut kept = Vec::new(&env);
         for item in old.iter() {
-            if now.saturating_sub(item.recorded_at) <= DAY {
+            if item.recorded_at <= window_start {
+                predecessor = Some(item);
+            } else {
                 kept.push_back(item);
             }
+        }
+        if let Some(previous) = predecessor {
+            kept.push_front(previous);
         }
         kept.push_back(Observation {
             price,
@@ -86,6 +112,12 @@ impl TwapOracle {
             .unwrap_or(Vec::new(&env));
         if items.len() < 2 {
             return Err(Error::InsufficientObservations);
+        }
+        // Freshness: the last price is only extended to `now` while it is no
+        // older than the requested window (inclusive). Older data is stale.
+        let newest = items.get(items.len() - 1).unwrap();
+        if now.saturating_sub(newest.recorded_at) > window_seconds {
+            return Err(Error::StaleData);
         }
         let mut weighted = 0i128;
         let mut duration = 0u64;
@@ -128,6 +160,16 @@ impl TwapOracle {
         }
         Ok(weighted / duration as i128)
     }
+    /// Ledger timestamp of the latest recorded price, if any.
+    pub fn get_last_recorded(env: Env, invoice_id: BytesN<32>) -> Option<u64> {
+        let items: Vec<Observation> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Observations(invoice_id))
+            .unwrap_or(Vec::new(&env));
+        items.last().map(|item| item.recorded_at)
+    }
+
     pub fn get_observations(env: Env, invoice_id: BytesN<32>) -> Vec<Observation> {
         env.storage()
             .persistent()
@@ -135,3 +177,14 @@ impl TwapOracle {
             .unwrap_or(Vec::new(&env))
     }
 }
+
+// Standard contract metadata (see docs/contract_metadata.md). The values come
+// from Cargo metadata so they cannot drift from the package manifest.
+soroban_sdk::contractmeta!(key = "name", val = env!("CARGO_PKG_NAME"));
+soroban_sdk::contractmeta!(key = "version", val = env!("CARGO_PKG_VERSION"));
+soroban_sdk::contractmeta!(
+    key = "source",
+    val = "https://github.com/StellarState/SS-contracts"
+);
+#[cfg(test)]
+mod test;

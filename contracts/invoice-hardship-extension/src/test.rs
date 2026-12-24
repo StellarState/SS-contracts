@@ -27,7 +27,7 @@ impl<'a> Ctx<'a> {
 
     /// Grant a hardship extension to the tracked invoice.
     fn grant(&self, days: u32, text: &str) -> u32 {
-        let reason = String::from_str(&self.env(), text);
+        let reason = String::from_str(self.env(), text);
         self.client
             .grant_hardship_extension(&self.invoice_id, &days, &reason)
     }
@@ -181,7 +181,7 @@ fn granting_an_extension_is_restricted_to_the_admin() {
     let invoke = MockAuthInvoke {
         contract: &ctx.contract_id,
         fn_name: "grant_hardship_extension",
-        args: (ctx.invoice_id.clone(), 10u32, reason).into_val(&env),
+        args: (ctx.invoice_id.clone(), 10u32, reason.clone()).into_val(&env),
         sub_invokes: &[],
     };
     let auth = MockAuth {
@@ -217,11 +217,11 @@ fn the_granted_days_count_towards_the_maximum() {
 
     assert_eq!(ctx.grant(20, "first hardship"), 20);
 
-    // Ten more days would exceed the maximum of thirty days.
+    // Eleven more days would exceed the maximum of thirty days.
     let text = reason(&env);
     let result = ctx
         .client
-        .try_grant_hardship_extension(&ctx.invoice_id, &10, &text);
+        .try_grant_hardship_extension(&ctx.invoice_id, &11, &text);
     assert_eq!(result, Err(Ok(Error::MaxExtensionExceeded)));
 
     // The extension that was granted before is untouched.
@@ -304,4 +304,57 @@ fn the_event_carries_the_invoice_days_and_reason() {
     let (days, reason): (u32, String) = data.try_into_val(&env).unwrap();
     assert_eq!(days, 10);
     assert_eq!(reason, String::from_str(&env, "verified hardship"));
+}
+
+#[test]
+fn a_voted_maturity_moves_the_due_date_and_the_extension_follows() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let due = START + DUE_IN_DAYS * ONE_DAY;
+    ctx.register(due);
+    ctx.grant(10, "hardship");
+    let before = ctx.client.get_grace_status(&ctx.invoice_id);
+    assert_eq!(
+        before.extension_end,
+        due + (GRACE_PERIOD_DAYS as u64 + 10) * ONE_DAY
+    );
+
+    // `invoice-extension` moved the maturity 20 days later.
+    let new_due = due + 20 * ONE_DAY;
+    ctx.client.update_due_date(&ctx.invoice_id, &new_due);
+    assert_eq!(env.auths()[0].0, ctx.admin);
+
+    let after = ctx.client.get_grace_status(&ctx.invoice_id);
+    assert_eq!(after.due_date, new_due);
+    assert_eq!(after.standard_grace_end, new_due + 5 * ONE_DAY);
+    assert_eq!(after.extension_days, 10);
+    assert_eq!(after.extension_end, new_due + 15 * ONE_DAY);
+
+    // The penalty pause follows the single effective date.
+    env.ledger().set_timestamp(before.extension_end + 1);
+    assert!(ctx.client.is_penalty_paused(&ctx.invoice_id));
+    env.ledger().set_timestamp(after.extension_end + 1);
+    assert!(!ctx.client.is_penalty_paused(&ctx.invoice_id));
+}
+
+#[test]
+fn the_due_date_only_moves_later_and_for_known_invoices() {
+    let env = Env::default();
+    let ctx = setup(&env);
+    let due = START + DUE_IN_DAYS * ONE_DAY;
+    assert_eq!(
+        ctx.client.try_update_due_date(&ctx.invoice_id, &due),
+        Err(Ok(Error::InvoiceNotFound))
+    );
+    ctx.register(due);
+    assert_eq!(
+        ctx.client.try_update_due_date(&ctx.invoice_id, &(due - 1)),
+        Err(Ok(Error::InvalidDueDate))
+    );
+    assert_eq!(
+        ctx.client.try_update_due_date(&ctx.invoice_id, &0),
+        Err(Ok(Error::InvalidDueDate))
+    );
+    ctx.client.update_due_date(&ctx.invoice_id, &due);
+    assert_eq!(ctx.client.get_grace_status(&ctx.invoice_id).due_date, due);
 }
