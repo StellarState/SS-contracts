@@ -10,6 +10,11 @@ export interface ResourceEstimate {
   readWriteLedgerKeys: number;
   footprint: xdr.LedgerFootprint;
   simulation: rpc.Api.SimulateTransactionSuccessResponse;
+  /** Optional restore transaction data returned when the simulation footprint needs TTL restoration. */
+  restorePreamble?: {
+    transactionData: xdr.SorobanTransactionData;
+    minResourceFee: string;
+  };
 }
 
 /** Simulate a transaction before signing and return its resource and fee estimate. */
@@ -23,6 +28,11 @@ export async function estimateTransactionResources(
   }
   const footprint = simulation.transactionData.getFootprint();
   const resources = simulation.transactionData.build().resources;
+  const restorePreamble = (
+    simulation as rpc.Api.SimulateTransactionSuccessResponse & {
+      restorePreamble?: ResourceEstimate["restorePreamble"];
+    }
+  ).restorePreamble;
   return {
     minResourceFee: simulation.minResourceFee,
     latestLedger: simulation.latestLedger,
@@ -32,6 +42,7 @@ export async function estimateTransactionResources(
     readOnlyLedgerKeys: footprint.readOnly.length,
     readWriteLedgerKeys: footprint.readWrite.length,
     footprint,
+    restorePreamble,
     simulation,
   };
 }
