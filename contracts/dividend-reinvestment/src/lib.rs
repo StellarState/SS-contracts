@@ -15,14 +15,15 @@
 )]
 
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, token, Address, BytesN, Env, Symbol, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN,
+    Env, Vec,
 };
 
 use ss_common::ttl::{extend_instance, extend_persistent};
 
 #[derive(Clone)]
 #[contracttype]
-enum DataKey {
+pub(crate) enum DataKey {
     /// Admin address stored in instance storage.
     /// TTL: Extended on initialize and all state-changing entrypoints.
     Admin,
@@ -35,8 +36,10 @@ enum DataKey {
     /// List of all registered invoice IDs, stored in instance.
     /// TTL: Extended on register_invoice and execute_reinvestment.
     Invoices,
+    InitialInvoice(BytesN<32>),
 }
 
+#[cfg_attr(test, derive(Debug, Eq, PartialEq))]
 #[derive(Clone)]
 #[contracttype]
 pub struct ReinvestmentConfig {
@@ -45,12 +48,25 @@ pub struct ReinvestmentConfig {
     pub max_amount: i128,
     pub enabled: bool,
 }
-#[derive(Clone)]
+
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, Eq, PartialEq)]
 #[contracttype]
 pub struct TargetInvoice {
     pub token: Address,
     pub yield_bps: u32,
     pub capacity: i128,
+}
+
+#[contractevent(topics = ["ReinvestmentExecuted"])]
+#[cfg_attr(test, derive(Debug, Eq, PartialEq))]
+#[derive(Clone)]
+pub struct ReinvestmentExecuted {
+    #[topic]
+    pub wallet: Address,
+    #[topic]
+    pub invoice_id: BytesN<32>,
+    pub payout_amount: i128,
 }
 
 #[contracterror]
@@ -62,6 +78,7 @@ pub enum Error {
     InvalidAmount = 3,
     NoMatchingInvoice = 4,
     Overflow = 5,
+    InvoiceConflict = 6,
 }
 
 #[contract]
@@ -78,6 +95,7 @@ impl DividendReinvestment {
         extend_instance(&env);
         Ok(())
     }
+
     pub fn set_reinvestment_config(
         env: Env,
         wallet: Address,
@@ -94,9 +112,11 @@ impl DividendReinvestment {
         extend_instance(&env);
         Ok(())
     }
+
     pub fn get_reinvestment_config(env: Env, wallet: Address) -> Option<ReinvestmentConfig> {
         env.storage().persistent().get(&DataKey::Config(wallet))
     }
+
     pub fn disable_reinvestment(env: Env, wallet: Address) -> Result<(), Error> {
         wallet.require_auth();
         if let Some(mut config) = Self::get_reinvestment_config(env.clone(), wallet.clone()) {
@@ -109,6 +129,7 @@ impl DividendReinvestment {
         }
         Ok(())
     }
+
     pub fn register_invoice(
         env: Env,
         invoice_id: BytesN<32>,
@@ -123,8 +144,25 @@ impl DividendReinvestment {
         if target.capacity <= 0 {
             return Err(Error::InvalidAmount);
         }
+
+        let initial_key = DataKey::InitialInvoice(invoice_id.clone());
+        if let Some(initial) = env
+            .storage()
+            .persistent()
+            .get::<_, TargetInvoice>(&initial_key)
+        {
+            if target != initial {
+                return Err(Error::InvoiceConflict);
+            }
+            return Ok(());
+        }
+
         let key = DataKey::Invoices;
-        let mut ids: Vec<BytesN<32>> = env.storage().instance().get(&key).unwrap_or(Vec::new(&env));
+        let mut ids: Vec<BytesN<32>> = env
+            .storage()
+            .instance()
+            .get(&key)
+            .unwrap_or_else(|| Vec::new(&env));
         ids.push_back(invoice_id.clone());
         env.storage().instance().set(&key, &ids);
         extend_instance(&env);
@@ -132,8 +170,10 @@ impl DividendReinvestment {
             .persistent()
             .set(&DataKey::Invoice(invoice_id.clone()), &target);
         extend_persistent(&env, &DataKey::Invoice(invoice_id.clone()));
+        env.storage().persistent().set(&initial_key, &target);
         Ok(())
     }
+
     pub fn execute_reinvestment(
         env: Env,
         wallet: Address,
@@ -154,7 +194,7 @@ impl DividendReinvestment {
             .storage()
             .instance()
             .get(&DataKey::Invoices)
-            .unwrap_or(Vec::new(&env));
+            .unwrap_or_else(|| Vec::new(&env));
         for id in ids.iter() {
             let key = DataKey::Invoice(id.clone());
             let Some(mut target) = env.storage().persistent().get::<_, TargetInvoice>(&key) else {
@@ -168,7 +208,7 @@ impl DividendReinvestment {
             }
             token::Client::new(&env, &config.token).transfer(
                 &wallet,
-                &env.current_contract_address(),
+                env.current_contract_address(),
                 &payout_amount,
             );
             target.capacity -= payout_amount;
@@ -176,14 +216,21 @@ impl DividendReinvestment {
             extend_persistent(&env, &key);
             extend_persistent(&env, &DataKey::Config(wallet.clone()));
             extend_instance(&env);
+
             env.events().publish(
                 (
                     Symbol::new(&env, "ReinvestmentExecuted"),
                     wallet.clone(),
                     id.clone(),
                 ),
-                payout_amount,
             );
+
+            ReinvestmentExecuted {
+                wallet: wallet.clone(),
+                invoice_id: id.clone(),
+                payout_amount,
+            }
+            .publish(&env);
             return Ok(Some(id));
         }
         Ok(None)
@@ -198,6 +245,5 @@ soroban_sdk::contractmeta!(
     key = "source",
     val = "https://github.com/StellarState/SS-contracts"
 );
-
 #[cfg(test)]
 mod test;
